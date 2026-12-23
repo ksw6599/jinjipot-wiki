@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>진지팟 프로미넌스 II 위키 — Prominence II v4.2.0 데이터 백과</title>
+  <meta name="description" content="진지팟 Prominence II v4.2.0 서버 실제 설정 기반 위키 — 무기 156종, 방어구 72세트, 주문서 26종, 인챈트 184종, 조합법, 드롭 확률표" />
+  <meta name="theme-color" content="#0d1117" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Sidebar (Desktop) -->
+    <aside class="sidebar" id="sidebar" aria-label="위키 목차">
+      <div class="brand" id="brandHome" role="button" tabindex="0">
+        <img src="./icons/icon-192.png" alt="진지팟 위키" class="brand-logo" />
+        <div>
+          <div class="brand-title">진지팟 위키</div>
+          <div class="brand-sub">Prominence II v4.2.0</div>
+        </div>
+      </div>
+
+      <nav class="side-nav" id="sideNav">
+        <div class="nav-group">
+          <div class="nav-group-title">개요</div>
+          <button class="side-link active" data-route="home">
+            <span class="nav-ico">⌂</span><span>대문 (위키 홈)</span>
+          </button>
+          <button class="side-link" data-route="bookmarks">
+            <span class="nav-ico">★</span><span>북마크</span>
+            <span class="nav-cnt" id="cntBookmarks">0</span>
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group-title">아이템 · 마법 데이터</div>
+          <button class="side-link" data-route="weapons">
+            <span class="nav-ico">⚔</span><span>무기 도감</span>
+            <span class="nav-cnt" id="cntWeapons">156</span>
+          </button>
+          <button class="side-link" data-route="armors">
+            <span class="nav-ico">🛡</span><span>방어구 도감</span>
+            <span class="nav-cnt" id="cntArmors">72</span>
+          </button>
+          <button class="side-link" data-route="spellbooks">
+            <span class="nav-ico">📖</span><span>주문서 · 스킬</span>
+            <span class="nav-cnt" id="cntBooks">26</span>
+          </button>
+          <button class="side-link" data-route="enchants">
+            <span class="nav-ico">✦</span><span>인챈트 도감</span>
+            <span class="nav-cnt" id="cntEnchants">184</span>
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group-title">빌드 · 진행 · 시스템</div>
+          <button class="side-link" data-route="builds">
+            <span class="nav-ico">◈</span><span>직업별 빌드</span>
+            <span class="nav-cnt" id="cntBuilds">8</span>
+          </button>
+          <button class="side-link" data-route="eyes">
+            <span class="nav-ico">◉</span><span>엔드의 눈 (16종)</span>
+            <span class="nav-cnt" id="cntEyes">0/12</span>
+          </button>
+          <button class="side-link" data-route="systems">
+            <span class="nav-ico">⚙</span><span>강화 · 확률 · 시스템</span>
+          </button>
+        </div>
+      </nav>
+
+      <div class="side-foot">
+        <div class="meta-pill">MC 1.20.1 Fabric · 서버 실측</div>
+        <div class="meta-sub">모든 수치·조합법·드롭률은 서버 실제 설정 파일에서 추출됨</div>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="main-col">
+      <!-- Sticky Top Header -->
+      <header class="topbar">
+        <button class="mob-brand" id="mobHomeBtn" aria-label="위키 홈">
+          <img src="./icons/icon-192.png" alt="" class="mob-logo" />
+          <span>진지팟 위키</span>
+        </button>
+
+        <div class="global-search-wrap" id="globalSearchWrap">
+          <span class="gs-ico" aria-hidden="true">⌕</span>
+          <input
+            type="search"
+            id="globalSearch"
+            class="gs-input"
+            placeholder="위키 통합 검색 (무기 · 방어구 · 인챈트 · 주문서 · 엔드의 눈)  [/]"
+            autocomplete="off"
+          />
+          <button class="gs-clear" id="gsClear" aria-label="검색 지우기">✕</button>
+          <div class="gs-dropdown" id="gsDropdown" role="listbox"></div>
+        </div>
+
+        <div class="topbar-actions">
+          <button class="icon-btn" id="themeBtn" title="다크/라이트 테마 전환" aria-label="테마 전환">☀</button>
+          <button class="icon-btn mob-only-btn" id="mobBmBtn" title="북마크" aria-label="북마크">★</button>
+        </div>
+      </header>
+
+      <!-- Main Wiki Content -->
+      <main class="content" id="content" tabindex="-1">
+        <div class="loading-box" id="loadingBox">
+          <div class="spinner"></div>
+          <div>서버 데이터를 불러오는 중입니다...</div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="bottom-nav" id="bottomNav" aria-label="모바일 하단 메뉴">
+    <button class="bnav-btn active" data-route="home"><span class="bi">⌂</span><span>대문</span></button>
+    <button class="bnav-btn" data-route="weapons"><span class="bi">⚔</span><span>무기</span></button>
+    <button class="bnav-btn" data-route="armors"><span class="bi">🛡</span><span>방어구</span></button>
+    <button class="bnav-btn" data-route="enchants"><span class="bi">✦</span><span>인챈트</span></button>
+    <button class="bnav-btn" data-route="spellbooks"><span class="bi">📖</span><span>주문서</span></button>
+    <button class="bnav-btn" data-route="more" id="moreBtn"><span class="bi">☰</span><span>더보기</span></button>
+  </nav>
+
+  <!-- Mobile "More" Drawer -->
+  <div class="sheet-bg" id="moreSheetBg">
+    <div class="sheet" role="dialog" aria-modal="true" aria-label="전체 메뉴">
+      <div class="sheet-head">
+        <span>전체 위키 문서</span>
+        <button class="icon-btn" id="moreSheetClose">✕</button>
+      </div>
+      <div class="sheet-grid">
+        <button class="sheet-item" data-route="builds"><strong>직업별 빌드 (8)</strong><span>단계별 장비 · 스탯 · 특성</span></button>
+        <button class="sheet-item" data-route="eyes"><strong>엔드의 눈 (16종)</strong><span>드롭 확률 · 수집 체크리스트</span></button>
+        <button class="sheet-item" data-route="systems"><strong>강화 · 확률 · 시스템</strong><span>Zenith · 재련 확률 · 재흡수</span></button>
+        <button class="sheet-item" data-route="bookmarks"><strong>북마크 (★)</strong><span>저장한 위키 문서 모아보기</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Wiki Article Detail Modal / Fullscreen Drawer -->
+  <div class="article-bg" id="articleBg">
+    <article class="article-modal" id="articleModal" role="dialog" aria-modal="true">
+      <div class="article-bar">
+        <button class="bar-btn" id="articleBack">← 닫기</button>
+        <div class="bar-crumb" id="articleCrumb"></div>
+        <div class="bar-actions">
+          <button class="bar-btn" id="articleBm" title="북마크">☆ 저장</button>
+          <button class="bar-btn" id="articleShare" title="문서 링크 복사">링크 복사</button>
+        </div>
+      </div>
+      <div class="article-body" id="articleBody"></div>
+    </article>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>

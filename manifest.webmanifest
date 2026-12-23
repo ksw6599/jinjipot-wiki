@@ -1,0 +1,15 @@
+{
+  "name": "진지팟 프로미넌스 II 위키",
+  "short_name": "진지팟 위키",
+  "description": "Prominence II: Hasturian Era v4.2.0 서버 실측 데이터 기반 통합 위키 (무기 · 방어구 · 주문서 · 인챈트 · 직업 빌드 · 엔드의 눈 · 확률표)",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0d1117",
+  "theme_color": "#0d1117",
+  "lang": "ko",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
