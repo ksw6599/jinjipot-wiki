@@ -9,9 +9,10 @@ const DB = {
   enchants: [],
   eyes: [],
   builds: [],
+  bosses: [],
   systems: null,
   icons: {},
-  byId: { weapon: new Map(), armor: new Map(), spellbook: new Map(), enchant: new Map(), eye: new Map() },
+  byId: { weapon: new Map(), armor: new Map(), spellbook: new Map(), enchant: new Map(), eye: new Map(), boss: new Map() },
 };
 
 const STATE = {
@@ -21,6 +22,7 @@ const STATE = {
   sb: { q: '', tier: 0 },
   e: { q: '', cat: 'all', chip: 'all', sort: 'tier' },
   b: { active: 'all' },
+  bs: { q: '', act: 0, sort: 'act' },
   bookmarks: new Set(JSON.parse(localStorage.getItem('jpw_bookmarks') || '[]')),
   checkedEyes: new Set(JSON.parse(localStorage.getItem('jpw_eyes') || '[]')),
   currentArticle: null,
@@ -172,7 +174,7 @@ function renderDropsAndTradesTable(drops = [], trades = [], obtainFallback = '')
 /* ==================== Navigation & Routing ==================== */
 function setActiveNav(route) {
   document.querySelectorAll('.side-link').forEach((el) => el.classList.toggle('active', el.dataset.route === route));
-  const mobMap = { builds: 'more', eyes: 'more', systems: 'more', bookmarks: 'more' };
+  const mobMap = { bosses: 'more', builds: 'more', eyes: 'more', systems: 'more', bookmarks: 'more' };
   const mobRoute = mobMap[route] || route;
   document.querySelectorAll('.bnav-btn').forEach((el) => el.classList.toggle('active', el.dataset.route === mobRoute));
 }
@@ -190,13 +192,13 @@ function navigate(route, pushHash = true) {
 function handleHash() {
   const h = decodeURIComponent((location.hash || '#home').slice(1));
   if (!h || h === 'home') return navigate('home', false);
-  const routes = ['home', 'weapons', 'armors', 'spellbooks', 'enchants', 'builds', 'eyes', 'systems', 'bookmarks'];
+  const routes = ['home', 'weapons', 'armors', 'spellbooks', 'enchants', 'bosses', 'builds', 'eyes', 'systems', 'bookmarks'];
   if (routes.includes(h)) return navigate(h, false);
   const slash = h.indexOf('/');
   if (slash > 0) {
     const kind = h.slice(0, slash);
     const id = h.slice(slash + 1);
-    const routeFor = { weapon: 'weapons', armor: 'armors', spellbook: 'spellbooks', enchant: 'enchants', eye: 'eyes' };
+    const routeFor = { weapon: 'weapons', armor: 'armors', spellbook: 'spellbooks', enchant: 'enchants', eye: 'eyes', boss: 'bosses' };
     if (routeFor[kind] && DB.byId[kind].has(id)) {
       STATE.route = routeFor[kind];
       setActiveNav(STATE.route);
@@ -217,6 +219,7 @@ function renderPage() {
     case 'armors': return renderArmors(el);
     case 'spellbooks': return renderSpellbooks(el);
     case 'enchants': return renderEnchants(el);
+    case 'bosses': return renderBosses(el);
     case 'builds': return renderBuilds(el);
     case 'eyes': return renderEyes(el);
     case 'systems': return renderSystems(el);
@@ -253,6 +256,10 @@ function renderHome(el) {
       <button class="portal-card" data-go="enchants">
         <div class="portal-top"><span class="portal-title">✦ 인챈트 도감</span><span class="portal-cnt">${DB.enchants.length}종</span></div>
         <div class="portal-desc">활성 ${activeEnch}종 + 서버 비활성화 ${offEnch}종. Zenith 최대 레벨, 획득 경로, 상호 호환 규칙</div>
+      </button>
+      <button class="portal-card" data-go="bosses">
+        <div class="portal-top"><span class="portal-title">☠ 보스 도감</span><span class="portal-cnt">${DB.bosses.length}종</span></div>
+        <div class="portal-desc">1~4막 진행 순서별 실측 HP·방어력·공격력(CEA 반영), 필수 요구 레벨, 소환 아이템 조합법 및 드롭 확률표</div>
       </button>
       <button class="portal-card" data-go="builds">
         <div class="portal-top"><span class="portal-title">◈ 직업별 빌드</span><span class="portal-cnt">${DB.builds.length}직업</span></div>
@@ -719,6 +726,111 @@ function updateEnchantsList() {
   $('eGrid').querySelectorAll('.item-card').forEach((el) => (el.onclick = () => openArticle('enchant', el.dataset.eid)));
 }
 
+/* ---------- BOSSES ---------- */
+const BS_ACTS = [
+  { id: 0, label: '전체 보스' },
+  { id: 1, label: '1막 · 오버월드' },
+  { id: 2, label: '2막 · 네더 / 감옥' },
+  { id: 3, label: '3막 · 엔드 / 상위' },
+  { id: 4, label: '4막 · 공허 / 하스투르' },
+];
+
+function renderBosses(el) {
+  el.innerHTML = `
+    <div class="wiki-header">
+      <h1 class="wiki-h1">보스 도감</h1>
+      <p class="wiki-lead">Prominence II 서버 주요 보스 ${DB.bosses.length}종의 실측 체력(HP)·방어력·공격력(CEA 강화 반영), 권장·필수 요구 레벨, 소환 조건 및 드롭 확률표입니다.</p>
+    </div>
+    <div class="notice-box">
+      <b>서버 보스 레벨 제한 (<code>boss_level_definitions.json5</code>)</b> — 대부분 보스는 권장 레벨이지만, <b>얼굴 없는 자 (Lv.50)</b>와 <b>하스투르 마구스 (Lv.60)</b> 2종은 <b>필수(Hard) 레벨 요구 보스</b>입니다. 보스 고유 무기 드롭률 상위: 하스투르 마구스 70% · 아라크네 50% · 옵시딜리스 40% · 엔더 드래곤 35%.
+    </div>
+    <div class="toolbar">
+      <div class="tool-row">
+        <input id="bsQ" class="local-search" type="search" value="${esc(STATE.bs.q)}" placeholder="보스 이름, 차원, 소환 아이템, 드롭템 검색 (예: 리치, 건틀릿, 아라크네, 하스투르, 군주의 혼, 드래곤...)" />
+        <select id="bsSort" class="select-sm">
+          <option value="act" ${STATE.bs.sort === 'act' ? 'selected' : ''}>정렬: 진행 순서(막/레벨순)</option>
+          <option value="hp" ${STATE.bs.sort === 'hp' ? 'selected' : ''}>정렬: 체력(HP) 높은 순</option>
+          <option value="lv" ${STATE.bs.sort === 'lv' ? 'selected' : ''}>정렬: 요구 레벨 높은 순</option>
+          <option value="name" ${STATE.bs.sort === 'name' ? 'selected' : ''}>정렬: 가나다순</option>
+        </select>
+      </div>
+      <div id="bsActs" class="tab-strip"></div>
+    </div>
+    <div class="result-meta"><span id="bsCnt"></span><span>카드를 선택하면 소환 방법, 전투 패턴, 드롭 확률표 및 관련 아이템 문서를 확인할 수 있습니다.</span></div>
+    <div id="bsGrid" class="item-grid"></div>
+  `;
+  $('bsQ').oninput = (e) => { STATE.bs.q = e.target.value; updateBossesList(); };
+  $('bsSort').onchange = (e) => { STATE.bs.sort = e.target.value; updateBossesList(); };
+  updateBossesList();
+}
+
+function updateBossesList() {
+  $('bsActs').innerHTML = BS_ACTS.map((a) => {
+    const cnt = a.id === 0 ? DB.bosses.length : DB.bosses.filter((b) => b.act === a.id).length;
+    return `<button class="f-tab ${STATE.bs.act === a.id ? 'active' : ''}" data-act="${a.id}">${a.label} <span class="cnt">${cnt}</span></button>`;
+  }).join('');
+  $('bsActs').querySelectorAll('.f-tab').forEach((btn) => (btn.onclick = () => { STATE.bs.act = Number(btn.dataset.act); updateBossesList(); }));
+
+  const kw = STATE.bs.q.trim().toLowerCase();
+  const list = DB.bosses
+    .filter((b) => {
+      if (STATE.bs.act && b.act !== STATE.bs.act) return false;
+      if (kw) {
+        const dropTxt = b.drops.map((d) => `${d.item} ${d.detail}`).join(' ');
+        const hay = [b.ko, b.en, b.id, b.act_label, b.dim, b.structure, b.mod, b.summon_item_ko, b.summon_text, ...b.mechanics, dropTxt].join(' ').toLowerCase();
+        return kw.split(/\s+/).every((t) => hay.includes(t));
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      if (STATE.bs.sort === 'hp') return b.hp_num - a.hp_num || a.act - b.act;
+      if (STATE.bs.sort === 'lv') return b.boss_lv - a.boss_lv || b.hp_num - a.hp_num;
+      if (STATE.bs.sort === 'name') return a.ko.localeCompare(b.ko, 'ko');
+      return a.act - b.act || a.boss_lv - b.boss_lv || a.hp_num - b.hp_num;
+    });
+
+  $('bsCnt').innerHTML = `검색 결과: <b>${list.length}</b> / 전체 ${DB.bosses.length}종`;
+  if (!list.length) {
+    $('bsGrid').innerHTML = `<div class="notice-box">조건에 일치하는 보스가 없습니다.</div>`;
+    return;
+  }
+  $('bsGrid').innerHTML = list
+    .map((b) => {
+      const aCls = b.act === 4 ? 'gold' : b.act === 3 ? 'purple' : b.act === 2 ? 'red' : 'blue';
+      const lvTag = b.boss_lv > 0
+        ? `<span class="tag ${b.hard_req ? 'red' : 'teal'}">${b.hard_req ? `필수 Lv.${b.boss_lv}` : `권장 Lv.${b.boss_lv}`}</span>`
+        : '';
+      const topDrop = b.drops[0] ? `${b.drops[0].item} (${b.drops[0].rate})` : '전리품 상세';
+      return `
+        <article class="item-card" data-bsid="${esc(b.id)}">
+          <div class="ic-head">
+            ${iconHtml(b.icon_id, '☠')}
+            <div class="ic-titles">
+              <div class="tag-row">
+                <span class="tag ${aCls}">${esc(b.act_label)}</span>
+                ${lvTag}
+                <span class="tag">${esc(b.mod)}</span>
+              </div>
+              <div class="ic-name">${esc(b.ko)}</div>
+              <div class="ic-en">${esc(b.en)} · ${esc(b.dim)}</div>
+            </div>
+          </div>
+          <div class="ic-stats">
+            <span class="st-chip">HP <b>${esc(b.hp)}</b></span>
+            <span class="st-chip">방어 <b>${esc(b.armor)}</b></span>
+            <span class="st-chip">공격 <b>${esc(b.dmg)}</b></span>
+          </div>
+          <div class="ic-desc">${esc(b.summon_text)}</div>
+          <div class="ic-foot">
+            <span>${esc(topDrop)}${b.summon_recipes.length ? ' · 조합법' : ''}</span>
+            <span style="color:var(--accent);font-weight:700">문서 보기 →</span>
+          </div>
+        </article>`;
+    })
+    .join('');
+  $('bsGrid').querySelectorAll('.item-card').forEach((el) => (el.onclick = () => openArticle('boss', el.dataset.bsid)));
+}
+
 /* ---------- BUILDS ---------- */
 function renderBuilds(el) {
   const pills = [{ id: 'all', name: '전체 직업 (8)' }, ...DB.builds.map((b) => ({ id: b.id, name: b.name.split(' (')[0] }))];
@@ -996,7 +1108,7 @@ function renderBookmarks(el) {
     })
     .filter(Boolean);
 
-  const kindLbl = { weapon: '무기', armor: '방어구', spellbook: '주문서', enchant: '인챈트', eye: '엔드의 눈' };
+  const kindLbl = { weapon: '무기', armor: '방어구', spellbook: '주문서', enchant: '인챈트', eye: '엔드의 눈', boss: '보스' };
 
   el.innerHTML = `
     <div class="wiki-header">
@@ -1005,20 +1117,20 @@ function renderBookmarks(el) {
     </div>
     ${
       !items.length
-        ? `<div class="notice-box">저장된 북마크가 없습니다. 무기·방어구·주문서·인챈트 문서를 열고 상단의 <b>☆ 저장</b> 버튼을 누르면 여기에 표시됩니다.</div>`
+        ? `<div class="notice-box">저장된 북마크가 없습니다. 보스·무기·방어구·주문서·인챈트 문서를 열고 상단의 <b>☆ 저장</b> 버튼을 누르면 여기에 표시됩니다.</div>`
         : `<div class="item-grid">${items
             .map(
               ({ kind, id, obj }) => `
             <article class="item-card" data-bmopen="${esc(kind)}|${esc(id)}">
               <div class="ic-head">
-                ${iconHtml(id, '★', 'sm')}
+                ${iconHtml(obj.icon_id || id, '★', 'sm')}
                 <div class="ic-titles">
                   <div class="tag-row"><span class="tag gold">${kindLbl[kind]}</span></div>
                   <div class="ic-name">${esc(obj.ko)}</div>
                   <div class="ic-en">${esc(obj.en || '')}</div>
                 </div>
               </div>
-              <div class="ic-desc">${esc(obj.summary || obj.desc || obj.note || '')}</div>
+              <div class="ic-desc">${esc(obj.summary || obj.desc || obj.note || obj.summon_text || '')}</div>
             </article>`
             )
             .join('')}</div>`
@@ -1045,7 +1157,7 @@ function openArticle(kind, id, pushHash = true) {
   bmBtn.textContent = isBm ? '★ 저장됨' : '☆ 저장';
   bmBtn.classList.toggle('saved', isBm);
 
-  const kindLabel = { weapon: '무기 도감', armor: '방어구 도감', spellbook: '주문서 도감', enchant: '인챈트 도감', eye: '엔드의 눈' }[kind];
+  const kindLabel = { weapon: '무기 도감', armor: '방어구 도감', spellbook: '주문서 도감', enchant: '인챈트 도감', eye: '엔드의 눈', boss: '보스 도감' }[kind];
   $('articleCrumb').textContent = `${kindLabel} / ${obj.ko}`;
 
   const body = $('articleBody');
@@ -1316,6 +1428,97 @@ function openArticle(kind, id, pushHash = true) {
       </details>
     `;
     $('artCopyCmd').onclick = () => copyText(giveCmd, '/give 명령어 복사 완료');
+  } else if (kind === 'boss') {
+    const aCls = obj.act === 4 ? 'gold' : obj.act === 3 ? 'purple' : obj.act === 2 ? 'red' : 'blue';
+    const lvStr = obj.boss_lv > 0
+      ? (obj.hard_req ? `필수 Lv.${obj.boss_lv} (Hard 제한)` : `권장 Lv.${obj.boss_lv}`)
+      : '레벨 제한 없음';
+    const recHtml = obj.summon_recipes.length
+      ? obj.summon_recipes.map((r) => renderSingleRecipe(r, obj.summon_item_ko || obj.summon_item)).join('')
+      : '';
+    const dropRows = obj.drops
+      .map((d) => {
+        let itemCell = `<b>${esc(d.item)}</b>`;
+        if (d.link && d.link.includes('|')) {
+          const [lk, lid] = d.link.split('|');
+          if (DB.byId[lk]?.has(lid)) {
+            itemCell = `<button class="wiki-link" data-open="${esc(d.link)}">${esc(d.item)}</button>`;
+          }
+        }
+        return `
+          <tr>
+            <td>${itemCell}</td>
+            <td><span class="tag blue">${esc(d.rate)}</span></td>
+            <td>${esc(d.detail || '')}</td>
+          </tr>`;
+      })
+      .join('');
+    const summonCmd = `/summon ${obj.id}`;
+    const hasStructCmd = /^[a-z0-9_.-]+:[a-z0-9_./-]+$/.test(obj.structure || '');
+    const locateCmd = hasStructCmd ? `/locate structure ${obj.structure}` : '';
+
+    body.innerHTML = `
+      <div class="article-top">
+        <div>
+          <div class="tag-row">
+            <span class="tag ${aCls}">${esc(obj.act_label)}</span>
+            ${obj.boss_lv > 0 ? `<span class="tag ${obj.hard_req ? 'red' : 'teal'}">${obj.hard_req ? `필수 Lv.${obj.boss_lv}` : `권장 Lv.${obj.boss_lv}`}</span>` : ''}
+            <span class="tag">${esc(obj.mod)}</span>
+          </div>
+          <h2 class="article-title">${esc(obj.ko)}</h2>
+          <div class="article-en">${esc(obj.en)} · <code>${esc(obj.id)}</code></div>
+          <p class="article-summary">${esc(obj.summon_text)}</p>
+          ${
+            obj.hard_req
+              ? `<div class="notice-box warn" style="margin-top:12px"><b>필수 요구 레벨 제한 (boss_level_definitions.json5)</b> — 플레이어 레벨 <b>Lv.${obj.boss_lv}</b> 미만일 경우 정상 공략/전투가 제한되는 필수(Hard) 요구 레벨 보스입니다.</div>`
+              : ''
+          }
+        </div>
+        <aside class="infobox">
+          <div class="infobox-head">
+            ${iconHtml(obj.icon_id, '☠', 'lg')}
+            <div><div class="infobox-title">${esc(obj.ko)}</div><div class="infobox-id mono">${esc(obj.id)}</div></div>
+          </div>
+          <table>
+            <tr><th>진행 단계</th><td>${esc(obj.act_label)}</td></tr>
+            <tr><th>출현 차원</th><td>${esc(obj.dim)}</td></tr>
+            <tr><th>구조물 / 위치</th><td><code>${esc(obj.structure)}</code></td></tr>
+            <tr><th>요구 레벨</th><td>${esc(lvStr)}</td></tr>
+            <tr><th>체력 (HP)</th><td><b>${esc(obj.hp)}</b></td></tr>
+            <tr><th>방어력</th><td>${esc(obj.armor)}</td></tr>
+            <tr><th>공격력</th><td>${esc(obj.dmg)}</td></tr>
+            <tr><th>출처 모드</th><td>${esc(obj.mod)}</td></tr>
+          </table>
+        </aside>
+      </div>
+      ${recHtml ? `<div class="article-sec"><h3>소환 아이템 조합법 (${esc(obj.summon_item_ko || obj.summon_item)})</h3>${recHtml}</div>` : ''}
+      <div class="article-sec">
+        <h3>전투 패턴 및 공략 포인트</h3>
+        <ul class="bullet-list">${obj.mechanics.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
+      </div>
+      <div class="article-sec">
+        <h3>드롭 아이템 및 확률표 (서버 실측)</h3>
+        <div class="table-wrap">
+          <table class="wiki-table">
+            <thead><tr><th>드롭 아이템 / 보상</th><th>드롭 확률 / 수량</th><th>세부 조건 · 비고</th></tr></thead>
+            <tbody>${dropRows}</tbody>
+          </table>
+        </div>
+      </div>
+      <details class="admin-details">
+        <summary>관리자 테스트용 명령어 (소환${hasStructCmd ? ' · 구조물 탐색' : ''})</summary>
+        ${hasStructCmd ? `<div class="cmd-row" style="margin-bottom:6px"><code class="cmd-code">${esc(locateCmd)}</code><button class="bar-btn" id="artCopyLoc">복사</button></div>` : ''}
+        <div class="cmd-row"><code class="cmd-code">${esc(summonCmd)}</code><button class="bar-btn" id="artCopyCmd">복사</button></div>
+      </details>
+    `;
+    $('artCopyCmd').onclick = () => copyText(summonCmd, '/summon 명령어 복사 완료');
+    if (hasStructCmd && $('artCopyLoc')) $('artCopyLoc').onclick = () => copyText(locateCmd, '/locate 명령어 복사 완료');
+    body.querySelectorAll('[data-open]').forEach((btn) => {
+      btn.onclick = () => {
+        const [k, targetId] = btn.dataset.open.split('|');
+        openArticle(k, targetId);
+      };
+    });
   }
 
   $('articleBg').classList.add('open');
@@ -1343,6 +1546,13 @@ function runGlobalSearch(raw) {
   const match = (s) => tokens.every((t) => s.includes(t));
 
   const groups = [
+    {
+      label: '보스',
+      kind: 'boss',
+      hits: DB.bosses
+        .filter((b) => match(`${b.ko} ${b.en} ${b.id} ${b.dim} ${b.structure} ${b.summon_text} ${b.drops.map((d) => d.item).join(' ')}`.toLowerCase()))
+        .slice(0, 6),
+    },
     {
       label: '무기',
       kind: 'weapon',
@@ -1386,10 +1596,10 @@ function runGlobalSearch(raw) {
         .map(
           (item) => `
         <button class="gs-item" data-gs="${g.kind}|${esc(item.id)}">
-          ${iconHtml(item.id, g.label[0], 'sm')}
+          ${iconHtml(item.icon_id || item.id, g.label[0], 'sm')}
           <div style="min-width:0;flex:1">
             <div class="gs-item-title">${esc(item.ko)} <span style="font-weight:400;color:var(--muted);font-size:0.76rem">${esc(item.en || '')}</span></div>
-            <div class="gs-item-sub">${esc(item.summary || item.desc || item.note || '')}</div>
+            <div class="gs-item-sub">${esc(item.summary || item.desc || item.note || item.summon_text || '')}</div>
           </div>
         </button>`
         )
@@ -1481,13 +1691,14 @@ async function boot() {
 
   // Load all JSON datasets in parallel
   try {
-    const [weapons, armors, spellbooks, enchants, eyes, builds, systems, icons] = await Promise.all([
+    const [weapons, armors, spellbooks, enchants, eyes, builds, bosses, systems, icons] = await Promise.all([
       fetch('./data/weapons.json').then((r) => r.json()),
       fetch('./data/armors.json').then((r) => r.json()),
       fetch('./data/spellbooks.json').then((r) => r.json()),
       fetch('./data/enchants.json').then((r) => r.json()),
       fetch('./data/eyes.json').then((r) => r.json()),
       fetch('./data/builds.json').then((r) => r.json()),
+      fetch('./data/bosses.json').then((r) => r.json()),
       fetch('./data/systems.json').then((r) => r.json()),
       fetch('./data/icons.json').then((r) => r.json()),
     ]);
@@ -1497,6 +1708,7 @@ async function boot() {
     DB.enchants = enchants;
     DB.eyes = eyes;
     DB.builds = builds;
+    DB.bosses = bosses;
     DB.systems = systems;
     DB.icons = icons;
 
@@ -1505,11 +1717,13 @@ async function boot() {
     spellbooks.forEach((x) => DB.byId.spellbook.set(x.id, x));
     enchants.forEach((x) => DB.byId.enchant.set(x.id, x));
     eyes.forEach((x) => DB.byId.eye.set(x.id, x));
+    bosses.forEach((x) => DB.byId.boss.set(x.id, x));
 
     $('cntWeapons').textContent = weapons.length;
     $('cntArmors').textContent = armors.length;
     $('cntBooks').textContent = spellbooks.length;
     $('cntEnchants').textContent = enchants.length;
+    $('cntBosses').textContent = bosses.length;
     $('cntBuilds').textContent = builds.length;
     saveBookmarks();
     saveEyes();

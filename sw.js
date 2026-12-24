@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jinjipot-wiki-v1';
+const CACHE_NAME = 'jinjipot-wiki-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -13,6 +13,7 @@ const ASSETS = [
   './data/enchants.json',
   './data/eyes.json',
   './data/builds.json',
+  './data/bosses.json',
   './data/systems.json',
   './data/icons.json'
 ];

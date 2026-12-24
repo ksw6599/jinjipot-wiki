@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>진지팟 프로미넌스 II 위키 — Prominence II v4.2.0 데이터 백과</title>
-  <meta name="description" content="진지팟 Prominence II v4.2.0 서버 실제 설정 기반 위키 — 무기 156종, 방어구 72세트, 주문서 26종, 인챈트 184종, 조합법, 드롭 확률표" />
+  <meta name="description" content="진지팟 Prominence II v4.2.0 서버 실제 설정 기반 위키 — 보스 25종, 무기 156종, 방어구 72세트, 주문서 26종, 인챈트 184종, 조합법, 드롭 확률표" />
   <meta name="theme-color" content="#0d1117" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -61,6 +61,10 @@
 
         <div class="nav-group">
           <div class="nav-group-title">빌드 · 진행 · 시스템</div>
+          <button class="side-link" data-route="bosses">
+            <span class="nav-ico">☠</span><span>보스 도감</span>
+            <span class="nav-cnt" id="cntBosses">25</span>
+          </button>
           <button class="side-link" data-route="builds">
             <span class="nav-ico">◈</span><span>직업별 빌드</span>
             <span class="nav-cnt" id="cntBuilds">8</span>
@@ -96,7 +100,7 @@
             type="search"
             id="globalSearch"
             class="gs-input"
-            placeholder="위키 통합 검색 (무기 · 방어구 · 인챈트 · 주문서 · 엔드의 눈)  [/]"
+            placeholder="위키 통합 검색 (보스 · 무기 · 방어구 · 인챈트 · 주문서 · 엔드의 눈)  [/]"
             autocomplete="off"
           />
           <button class="gs-clear" id="gsClear" aria-label="검색 지우기">✕</button>
@@ -137,6 +141,7 @@
         <button class="icon-btn" id="moreSheetClose">✕</button>
       </div>
       <div class="sheet-grid">
+        <button class="sheet-item" data-route="bosses"><strong>보스 도감 (25)</strong><span>1~4막 실측 HP · 소환법 · 드롭표</span></button>
         <button class="sheet-item" data-route="builds"><strong>직업별 빌드 (8)</strong><span>단계별 장비 · 스탯 · 특성</span></button>
         <button class="sheet-item" data-route="eyes"><strong>엔드의 눈 (16종)</strong><span>드롭 확률 · 수집 체크리스트</span></button>
         <button class="sheet-item" data-route="systems"><strong>강화 · 확률 · 시스템</strong><span>Zenith · 재련 확률 · 재흡수</span></button>

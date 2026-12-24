@@ -622,10 +622,12 @@ input, select { font-family: inherit; color: var(--text); }
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-size: 0.74rem;
   color: var(--muted);
 }
+.ic-foot > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ic-foot > span:last-child { white-space: nowrap; flex-shrink: 0; }
 
 /* ================= Wiki Tables ================= */
 .table-wrap {
