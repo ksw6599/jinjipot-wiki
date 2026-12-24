@@ -315,9 +315,11 @@ function renderHome(el) {
 const W_CATS = [
   { id: 'all', label: '전체' },
   { id: 'prominent', label: '종결 유물 (Prominent)' },
-  { id: 'simplyswords', label: '고유 무기 (Simply Swords)' },
+  { id: 'simplyswords', label: '고유 · 룬 (Simply Swords)' },
   { id: 'soulsweapons', label: '영혼 전설 (Soulslike)' },
   { id: 'class', label: '직업 무기 (RPG Series)' },
+  { id: 'mcdw', label: '던전 무기 (MCDW)' },
+  { id: 'special', label: '보스 · 특수 · 신화' },
 ];
 const W_BUILDS = ['all', 'top', '물리/근접', '도적/쌍수', '서리/냉기', '화염/태양', '영혼/어둠', '번개/비전', '신성/탱커', '원거리'];
 
@@ -329,7 +331,7 @@ function renderWeapons(el) {
     </div>
     <div class="toolbar">
       <div class="tool-row">
-        <input id="wQ" class="local-search" type="search" value="${esc(STATE.w.q)}" placeholder="무기 이름, 스킬, 재료, 획득처 검색 (예: 원숭이, 트위스티드, 가지, 태양불꽃, 용융 핵...)" />
+        <input id="wQ" class="local-search" type="search" value="${esc(STATE.w.q)}" placeholder="무기 이름, 모드, 스킬, 재료 검색 (예: 속삭이는 바람, 원숭이, 핫토리, 토파즈, 류트, MCDW, 룬...)" />
         <select id="wSort" class="select-sm">
           <option value="tier" ${STATE.w.sort === 'tier' ? 'selected' : ''}>정렬: 티어순</option>
           <option value="dps" ${STATE.w.sort === 'dps' ? 'selected' : ''}>정렬: DPS 높은 순</option>
@@ -368,7 +370,7 @@ function updateWeaponsList() {
       if (STATE.w.build === 'top' && w.tier_rank > 2) return false;
       if (STATE.w.build !== 'all' && STATE.w.build !== 'top' && !w.builds.includes(STATE.w.build)) return false;
       if (kw) {
-        const hay = [w.ko, w.en, w.id, w.wtype, w.school, w.summary, w.obtain, ...w.abilities, ...w.builds].join(' ').toLowerCase();
+        const hay = [w.ko, w.en, w.id, w.category_label, w.wtype, w.school, w.summary, w.obtain, ...w.abilities, ...w.builds].join(' ').toLowerCase();
         return kw.split(/\s+/).every((t) => hay.includes(t));
       }
       return true;
@@ -1189,7 +1191,7 @@ function openArticle(kind, id, pushHash = true) {
             <tr><th>공격력</th><td>${esc(obj.dmg)}</td></tr>
             <tr><th>공격 속도</th><td>${esc(obj.spd)}</td></tr>
             ${obj.dps > 0 ? `<tr><th>기초 DPS</th><td>${obj.dps}</td></tr>` : ''}
-            <tr><th>사거리</th><td>${obj.range} 블록</td></tr>
+            ${obj.range > 0 ? `<tr><th>사거리</th><td>${obj.range} 블록</td></tr>` : ''}
             ${obj.school ? `<tr><th>속성 / 계열</th><td>${esc(obj.school)}</td></tr>` : ''}
             <tr><th>인챈트 상한</th><td>최대 ${obj.enchant_limit}개</td></tr>
           </table>

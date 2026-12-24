@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jinjipot-wiki-v2';
+const CACHE_NAME = 'jinjipot-wiki-v3';
 const ASSETS = [
   './',
   './index.html',
