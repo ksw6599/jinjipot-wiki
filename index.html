@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>진지팟 프로미넌스 II 위키 — Prominence II v4.2.0 데이터 백과</title>
-  <meta name="description" content="진지팟 Prominence II v4.2.0 서버 실제 설정 기반 위키 — 보스 25종, 무기 464종, 방어구 72세트, 주문서 26종, 인챈트 184종, 조합법, 드롭 확률표" />
+  <meta name="description" content="진지팟 Prominence II v4.2.0 서버 실제 설정 기반 위키 — 보스 25종, 무기 585종, 방어구 120세트, 장신구 140종, 주문서 26종, 인챈트 194종, S+~C 티어 분석 및 조합법·확률표" />
   <meta name="theme-color" content="#0d1117" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -43,11 +43,15 @@
           <div class="nav-group-title">아이템 · 마법 데이터</div>
           <button class="side-link" data-route="weapons">
             <span class="nav-ico">⚔</span><span>무기 도감</span>
-            <span class="nav-cnt" id="cntWeapons">464</span>
+            <span class="nav-cnt" id="cntWeapons">585</span>
           </button>
           <button class="side-link" data-route="armors">
             <span class="nav-ico">🛡</span><span>방어구 도감</span>
-            <span class="nav-cnt" id="cntArmors">72</span>
+            <span class="nav-cnt" id="cntArmors">120</span>
+          </button>
+          <button class="side-link" data-route="trinkets">
+            <span class="nav-ico">💍</span><span>장신구 도감</span>
+            <span class="nav-cnt" id="cntTrinkets">140</span>
           </button>
           <button class="side-link" data-route="spellbooks">
             <span class="nav-ico">📖</span><span>주문서 · 스킬</span>
@@ -55,7 +59,7 @@
           </button>
           <button class="side-link" data-route="enchants">
             <span class="nav-ico">✦</span><span>인챈트 도감</span>
-            <span class="nav-cnt" id="cntEnchants">184</span>
+            <span class="nav-cnt" id="cntEnchants">194</span>
           </button>
         </div>
 
@@ -100,7 +104,7 @@
             type="search"
             id="globalSearch"
             class="gs-input"
-            placeholder="위키 통합 검색 (보스 · 무기 · 방어구 · 인챈트 · 주문서 · 엔드의 눈)  [/]"
+            placeholder="위키 통합 검색 (보스 · 무기 · 방어구 · 장신구 · 인챈트 · 주문서)  [/]"
             autocomplete="off"
           />
           <button class="gs-clear" id="gsClear" aria-label="검색 지우기">✕</button>
@@ -128,8 +132,8 @@
     <button class="bnav-btn active" data-route="home"><span class="bi">⌂</span><span>대문</span></button>
     <button class="bnav-btn" data-route="weapons"><span class="bi">⚔</span><span>무기</span></button>
     <button class="bnav-btn" data-route="armors"><span class="bi">🛡</span><span>방어구</span></button>
+    <button class="bnav-btn" data-route="trinkets"><span class="bi">💍</span><span>장신구</span></button>
     <button class="bnav-btn" data-route="enchants"><span class="bi">✦</span><span>인챈트</span></button>
-    <button class="bnav-btn" data-route="spellbooks"><span class="bi">📖</span><span>주문서</span></button>
     <button class="bnav-btn" data-route="more" id="moreBtn"><span class="bi">☰</span><span>더보기</span></button>
   </nav>
 
@@ -141,8 +145,9 @@
         <button class="icon-btn" id="moreSheetClose">✕</button>
       </div>
       <div class="sheet-grid">
+        <button class="sheet-item" data-route="spellbooks"><strong>주문서 · 스킬 (26)</strong><span>1~3등급 주문서 · 104스킬 수치</span></button>
         <button class="sheet-item" data-route="bosses"><strong>보스 도감 (25)</strong><span>1~4막 실측 HP · 소환법 · 드롭표</span></button>
-        <button class="sheet-item" data-route="builds"><strong>직업별 빌드 (8)</strong><span>단계별 장비 · 스탯 · 특성</span></button>
+        <button class="sheet-item" data-route="builds"><strong>직업별 빌드 (8)</strong><span>단계별 장비 · 스탯 · 호환 인챈트</span></button>
         <button class="sheet-item" data-route="eyes"><strong>엔드의 눈 (16종)</strong><span>드롭 확률 · 수집 체크리스트</span></button>
         <button class="sheet-item" data-route="systems"><strong>강화 · 확률 · 시스템</strong><span>Zenith · 재련 확률 · 재흡수</span></button>
         <button class="sheet-item" data-route="bookmarks"><strong>북마크 (★)</strong><span>저장한 위키 문서 모아보기</span></button>

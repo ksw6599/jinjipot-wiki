@@ -5,6 +5,7 @@
 const DB = {
   weapons: [],
   armors: [],
+  trinkets: [],
   spellbooks: [],
   enchants: [],
   eyes: [],
@@ -12,21 +13,72 @@ const DB = {
   bosses: [],
   systems: null,
   icons: {},
-  byId: { weapon: new Map(), armor: new Map(), spellbook: new Map(), enchant: new Map(), eye: new Map(), boss: new Map() },
+  byId: { weapon: new Map(), armor: new Map(), trinket: new Map(), spellbook: new Map(), enchant: new Map(), eye: new Map(), boss: new Map() },
 };
 
 const STATE = {
   route: 'home',
-  w: { q: '', cat: 'all', build: 'all', sort: 'tier' },
-  a: { q: '', cat: 'all', build: 'all', sort: 'tier' },
+  w: { q: '', cat: 'all', tier: 'all', build: 'all', sort: 'tier', limit: 60 },
+  a: { q: '', cat: 'all', tier: 'all', build: 'all', sort: 'tier', limit: 60 },
+  t: { q: '', slot: 'all', tier: 'all', build: 'all', sort: 'tier', limit: 60 },
   sb: { q: '', tier: 0 },
-  e: { q: '', cat: 'all', chip: 'all', sort: 'tier' },
+  e: { q: '', cat: 'all', chip: 'all', sort: 'tier', limit: 80 },
   b: { active: 'all' },
   bs: { q: '', act: 0, sort: 'act' },
   bookmarks: new Set(JSON.parse(localStorage.getItem('jpw_bookmarks') || '[]')),
   checkedEyes: new Set(JSON.parse(localStorage.getItem('jpw_eyes') || '[]')),
   currentArticle: null,
 };
+
+const TIER_GRADES = [
+  { id: 'all', label: '전체 티어', cls: '' },
+  { id: 'S+', label: 'S+ 종결', cls: 't-sp' },
+  { id: 'S', label: 'S 최상위', cls: 't-s' },
+  { id: 'A', label: 'A 상위 실전', cls: 't-a' },
+  { id: 'B', label: 'B 중반 주력', cls: 't-b' },
+  { id: 'C', label: 'C 초반/입문', cls: 't-c' },
+];
+
+function tierCls(grade) {
+  if (grade === 'S+') return 't-sp';
+  if (grade === 'S') return 't-s';
+  if (grade === 'A') return 't-a';
+  if (grade === 'B') return 't-b';
+  return 't-c';
+}
+
+function tierPill(grade, label, isLg = false) {
+  const g = grade || 'B';
+  return `<span class="tier-pill ${tierCls(g)}${isLg ? ' lg' : ''}">${esc(label || g)}</span>`;
+}
+
+function renderTierStrip(elId, pool, activeTier, onPick) {
+  const host = $(elId);
+  if (!host) return;
+  host.innerHTML = TIER_GRADES.map((t) => {
+    const cnt = t.id === 'all' ? pool.length : pool.filter((x) => x.tier_grade === t.id).length;
+    return `<button class="tier-btn ${t.cls} ${activeTier === t.id ? 'active' : ''}" data-tg="${t.id}">${t.label} <span class="cnt">${cnt}</span></button>`;
+  }).join('');
+  host.querySelectorAll('.tier-btn').forEach((b) => (b.onclick = () => onPick(b.dataset.tg)));
+}
+
+function renderLoadMore(elId, shown, total, step, onMore, onAll) {
+  const host = $(elId);
+  if (!host) return;
+  if (shown >= total) {
+    host.innerHTML = '';
+    return;
+  }
+  const rem = total - shown;
+  const nextStep = Math.min(step, rem);
+  host.innerHTML = `
+    <div class="load-more-bar">
+      <button class="load-more-btn" id="${elId}_more">+${nextStep}개 더 보기 (${shown} / ${total})</button>
+      <button class="load-more-btn ghost" id="${elId}_all">전체 ${total}개 모두 보기</button>
+    </div>`;
+  $(`${elId}_more`).onclick = onMore;
+  $(`${elId}_all`).onclick = onAll;
+}
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) =>
@@ -174,7 +226,7 @@ function renderDropsAndTradesTable(drops = [], trades = [], obtainFallback = '')
 /* ==================== Navigation & Routing ==================== */
 function setActiveNav(route) {
   document.querySelectorAll('.side-link').forEach((el) => el.classList.toggle('active', el.dataset.route === route));
-  const mobMap = { bosses: 'more', builds: 'more', eyes: 'more', systems: 'more', bookmarks: 'more' };
+  const mobMap = { spellbooks: 'more', bosses: 'more', builds: 'more', eyes: 'more', systems: 'more', bookmarks: 'more' };
   const mobRoute = mobMap[route] || route;
   document.querySelectorAll('.bnav-btn').forEach((el) => el.classList.toggle('active', el.dataset.route === mobRoute));
 }
@@ -192,13 +244,13 @@ function navigate(route, pushHash = true) {
 function handleHash() {
   const h = decodeURIComponent((location.hash || '#home').slice(1));
   if (!h || h === 'home') return navigate('home', false);
-  const routes = ['home', 'weapons', 'armors', 'spellbooks', 'enchants', 'bosses', 'builds', 'eyes', 'systems', 'bookmarks'];
+  const routes = ['home', 'weapons', 'armors', 'trinkets', 'spellbooks', 'enchants', 'bosses', 'builds', 'eyes', 'systems', 'bookmarks'];
   if (routes.includes(h)) return navigate(h, false);
   const slash = h.indexOf('/');
   if (slash > 0) {
     const kind = h.slice(0, slash);
     const id = h.slice(slash + 1);
-    const routeFor = { weapon: 'weapons', armor: 'armors', spellbook: 'spellbooks', enchant: 'enchants', eye: 'eyes', boss: 'bosses' };
+    const routeFor = { weapon: 'weapons', armor: 'armors', trinket: 'trinkets', spellbook: 'spellbooks', enchant: 'enchants', eye: 'eyes', boss: 'bosses' };
     if (routeFor[kind] && DB.byId[kind].has(id)) {
       STATE.route = routeFor[kind];
       setActiveNav(STATE.route);
@@ -217,6 +269,7 @@ function renderPage() {
     case 'home': return renderHome(el);
     case 'weapons': return renderWeapons(el);
     case 'armors': return renderArmors(el);
+    case 'trinkets': return renderTrinkets(el);
     case 'spellbooks': return renderSpellbooks(el);
     case 'enchants': return renderEnchants(el);
     case 'bosses': return renderBosses(el);
@@ -243,11 +296,15 @@ function renderHome(el) {
     <div class="home-grid">
       <button class="portal-card" data-go="weapons">
         <div class="portal-top"><span class="portal-title">⚔ 무기 도감</span><span class="portal-cnt">${DB.weapons.length}종</span></div>
-        <div class="portal-desc">공격력·공속·DPS 실측 수치, 3×3 조합법(${wRec}종), 보스별 드롭 확률 및 바즈 NPC 거래표</div>
+        <div class="portal-desc">S+~C 정량 티어 분석, Better Combat 콤보 실효 DPS, 3×3 조합법(${wRec}종) 및 보스 드롭 확률</div>
       </button>
       <button class="portal-card" data-go="armors">
         <div class="portal-top"><span class="portal-title">🛡 방어구 도감</span><span class="portal-cnt">${DB.armors.length}세트</span></div>
-        <div class="portal-desc">부위별 방어력·강도, 태초 17세트 2/4세트 효과 실측 수치, 부위별 조합법(${aRec}세트) 및 직구 NPC</div>
+        <div class="portal-desc">태초 17세트 · MCDA 24세트 · 신화 7세트 · 직업 방어구 전체 S+~C 티어, 부위별 조합법(${aRec}세트)</div>
+      </button>
+      <button class="portal-card" data-go="trinkets">
+        <div class="portal-top"><span class="portal-title">💍 장신구 도감</span><span class="portal-cnt">${DB.trinkets.length}종</span></div>
+        <div class="portal-desc">반지 · 목걸이 · 장갑 · 벨트 · 배낭 · 날개 · 부적 전체 실측 수치, S+~C 티어 및 서버 금지 안내</div>
       </button>
       <button class="portal-card" data-go="spellbooks">
         <div class="portal-top"><span class="portal-title">📖 주문서 · 스킬</span><span class="portal-cnt">${DB.spellbooks.length}권 · 104스킬</span></div>
@@ -255,7 +312,7 @@ function renderHome(el) {
       </button>
       <button class="portal-card" data-go="enchants">
         <div class="portal-top"><span class="portal-title">✦ 인챈트 도감</span><span class="portal-cnt">${DB.enchants.length}종</span></div>
-        <div class="portal-desc">활성 ${activeEnch}종 + 서버 비활성화 ${offEnch}종. Zenith 최대 레벨, 획득 경로, 상호 호환 규칙</div>
+        <div class="portal-desc">활성 ${activeEnch}종 + 서버 비활성화 ${offEnch}종 전수조사. 바이트코드 실측 충돌·호환 규칙 완전 수록</div>
       </button>
       <button class="portal-card" data-go="bosses">
         <div class="portal-top"><span class="portal-title">☠ 보스 도감</span><span class="portal-cnt">${DB.bosses.length}종</span></div>
@@ -321,32 +378,44 @@ const W_CATS = [
   { id: 'mcdw', label: '던전 무기 (MCDW)' },
   { id: 'special', label: '보스 · 특수 · 신화' },
 ];
-const W_BUILDS = ['all', 'top', '물리/근접', '도적/쌍수', '서리/냉기', '화염/태양', '영혼/어둠', '번개/비전', '신성/탱커', '원거리'];
+const W_BUILDS = ['all', '물리/근접', '도적/쌍수', '서리/냉기', '화염/태양', '영혼/어둠', '번개/비전', '신성/탱커', '원거리'];
 
 function renderWeapons(el) {
   el.innerHTML = `
     <div class="wiki-header">
       <h1 class="wiki-h1">무기 도감</h1>
-      <p class="wiki-lead">Prominence II 서버의 주요 무기 ${DB.weapons.length}종의 실측 공격력·공격 속도·DPS, 인챈트 상한, 실제 제작/대장간 조합법 및 드롭 확률을 수록합니다.</p>
+      <p class="wiki-lead">서버 활성 무기 전체 ${DB.weapons.length}종의 실측 공격력·공속·Better Combat 콤보 배율(실효 DPS), 인챈트 상한, S+~C 정량 티어 분석 및 조합법·드롭 확률표입니다. (서버 금지 품목 제외)</p>
     </div>
+    <details class="tier-legend">
+      <summary>📊 무기 티어 평가 기준표 보기 (S+ ~ C 정량 분석 기준)</summary>
+      <div class="tier-legend-body">
+        <div class="tier-legend-item">${tierPill('S+', 'S+ 종결')}<span>스켈락 종결 유물(인챈트 10칸) 및 속삭이는 바람·태양불꽃·별빛대장간 등 최상위 보스/고유 종결 무기</span></div>
+        <div class="tier-legend-item">${tierPill('S', 'S 최상위')}<span>인챈트 8칸 고유·전설 무기, RPG Series 최상위(에테르니움·루비·수정·빙하), 테라 블레이드·불타는 루비</span></div>
+        <div class="tier-legend-item">${tierPill('A', 'A 상위 실전')}<span>네더라이트/다이아 직업 무기, 룬(Runic) 무기, 마인셀즈·신화·고급 네더라이트 등 중후반 실전 주력</span></div>
+        <div class="tier-legend-item">${tierPill('B', 'B 중반 주력')}<span>제작 접근성이 높은 초반~중반 전환 무기 (Simply Swords 다이아/네더라이트 일반, 바닐라, MCDW 철 등)</span></div>
+        <div class="tier-legend-item">${tierPill('C', 'C 초반/입문')}<span>극초반 입문·채집(식칼)·유틸 전용 무기 또는 서버 설정 사용 비활성화(disable_use) 품목</span></div>
+      </div>
+    </details>
     <div class="toolbar">
       <div class="tool-row">
-        <input id="wQ" class="local-search" type="search" value="${esc(STATE.w.q)}" placeholder="무기 이름, 모드, 스킬, 재료 검색 (예: 속삭이는 바람, 원숭이, 핫토리, 토파즈, 류트, MCDW, 룬...)" />
+        <input id="wQ" class="local-search" type="search" value="${esc(STATE.w.q)}" placeholder="무기 이름, 모드, 스킬, 재료 검색 (예: 속삭이는 바람, 가즈, 원숭이, 테라, 핫토리, 룬...)" />
         <select id="wSort" class="select-sm">
-          <option value="tier" ${STATE.w.sort === 'tier' ? 'selected' : ''}>정렬: 티어순</option>
-          <option value="dps" ${STATE.w.sort === 'dps' ? 'selected' : ''}>정렬: DPS 높은 순</option>
-          <option value="dmg" ${STATE.w.sort === 'dmg' ? 'selected' : ''}>정렬: 공격력 높은 순</option>
+          <option value="tier" ${STATE.w.sort === 'tier' ? 'selected' : ''}>정렬: 티어 · 종합점수순</option>
+          <option value="eff_dps" ${STATE.w.sort === 'eff_dps' ? 'selected' : ''}>정렬: 실효 DPS 높은 순</option>
+          <option value="dmg" ${STATE.w.sort === 'dmg' ? 'selected' : ''}>정렬: 단발 공격력순</option>
           <option value="name" ${STATE.w.sort === 'name' ? 'selected' : ''}>정렬: 가나다순</option>
         </select>
       </div>
       <div id="wCats" class="tab-strip"></div>
+      <div id="wTiers" class="tier-strip"></div>
       <div id="wBuilds" class="chip-strip"></div>
     </div>
-    <div class="result-meta"><span id="wCnt"></span><span>카드를 선택하면 조합법 그리드와 상세 드롭 확률표가 열립니다.</span></div>
+    <div class="result-meta"><span id="wCnt"></span><span>카드를 선택하면 티어 분석, 콤보 배율, 3×3 조합법 및 드롭 확률표가 열립니다.</span></div>
     <div id="wGrid" class="item-grid"></div>
+    <div id="wMore"></div>
   `;
-  $('wQ').oninput = (e) => { STATE.w.q = e.target.value; updateWeaponsList(); };
-  $('wSort').onchange = (e) => { STATE.w.sort = e.target.value; updateWeaponsList(); };
+  $('wQ').oninput = (e) => { STATE.w.q = e.target.value; STATE.w.limit = 60; updateWeaponsList(); };
+  $('wSort').onchange = (e) => { STATE.w.sort = e.target.value; STATE.w.limit = 60; updateWeaponsList(); };
   updateWeaponsList();
 }
 
@@ -355,64 +424,69 @@ function updateWeaponsList() {
     const cnt = c.id === 'all' ? DB.weapons.length : DB.weapons.filter((w) => w.category === c.id).length;
     return `<button class="f-tab ${STATE.w.cat === c.id ? 'active' : ''}" data-c="${c.id}">${c.label} <span class="cnt">${cnt}</span></button>`;
   }).join('');
-  $('wCats').querySelectorAll('.f-tab').forEach((b) => (b.onclick = () => { STATE.w.cat = b.dataset.c; updateWeaponsList(); }));
+  $('wCats').querySelectorAll('.f-tab').forEach((b) => (b.onclick = () => { STATE.w.cat = b.dataset.c; STATE.w.limit = 60; updateWeaponsList(); }));
+
+  const catPool = STATE.w.cat === 'all' ? DB.weapons : DB.weapons.filter((w) => w.category === STATE.w.cat);
+  renderTierStrip('wTiers', catPool, STATE.w.tier, (tg) => { STATE.w.tier = tg; STATE.w.limit = 60; updateWeaponsList(); });
 
   $('wBuilds').innerHTML = W_BUILDS.map((b) => {
-    const lbl = b === 'all' ? '전체 빌드' : b === 'top' ? '종결 · 1티어만' : b;
+    const lbl = b === 'all' ? '전체 빌드' : b;
     return `<button class="f-chip ${STATE.w.build === b ? 'active' : ''}" data-b="${b}">${lbl}</button>`;
   }).join('');
-  $('wBuilds').querySelectorAll('.f-chip').forEach((b) => (b.onclick = () => { STATE.w.build = b.dataset.b; updateWeaponsList(); }));
+  $('wBuilds').querySelectorAll('.f-chip').forEach((b) => (b.onclick = () => { STATE.w.build = b.dataset.b; STATE.w.limit = 60; updateWeaponsList(); }));
 
   const kw = STATE.w.q.trim().toLowerCase();
-  const list = DB.weapons
+  const list = catPool
     .filter((w) => {
-      if (STATE.w.cat !== 'all' && w.category !== STATE.w.cat) return false;
-      if (STATE.w.build === 'top' && w.tier_rank > 2) return false;
-      if (STATE.w.build !== 'all' && STATE.w.build !== 'top' && !w.builds.includes(STATE.w.build)) return false;
+      if (STATE.w.tier !== 'all' && w.tier_grade !== STATE.w.tier) return false;
+      if (STATE.w.build !== 'all' && !w.builds.includes(STATE.w.build)) return false;
       if (kw) {
-        const hay = [w.ko, w.en, w.id, w.category_label, w.wtype, w.school, w.summary, w.obtain, ...w.abilities, ...w.builds].join(' ').toLowerCase();
+        const hay = [w.ko, w.en, w.id, w.category_label, w.wtype, w.school, w.summary, w.tier_analysis || '', w.obtain, ...w.abilities, ...w.builds].join(' ').toLowerCase();
         return kw.split(/\s+/).every((t) => hay.includes(t));
       }
       return true;
     })
     .sort((a, b) => {
-      if (STATE.w.sort === 'dps') return b.dps - a.dps || a.tier_rank - b.tier_rank;
+      if (STATE.w.sort === 'eff_dps') return (b.eff_dps || b.dps) - (a.eff_dps || a.dps) || a.tier_rank - b.tier_rank;
       if (STATE.w.sort === 'dmg') return b.dmg_num - a.dmg_num || a.tier_rank - b.tier_rank;
       if (STATE.w.sort === 'name') return a.ko.localeCompare(b.ko, 'ko');
-      return a.tier_rank - b.tier_rank || b.dps - a.dps || a.ko.localeCompare(b.ko, 'ko');
+      return a.tier_rank - b.tier_rank || (b.tier_score || 0) - (a.tier_score || 0) || (b.eff_dps || b.dps) - (a.eff_dps || a.dps);
     });
 
   $('wCnt').innerHTML = `검색 결과: <b>${list.length}</b> / 전체 ${DB.weapons.length}종`;
   if (!list.length) {
     $('wGrid').innerHTML = `<div class="notice-box">조건에 일치하는 무기가 없습니다.</div>`;
+    $('wMore').innerHTML = '';
     return;
   }
-  $('wGrid').innerHTML = list
+  const visible = list.slice(0, STATE.w.limit);
+  $('wGrid').innerHTML = visible
     .map((w) => {
-      const tCls = w.tier_rank === 1 ? 'gold' : w.tier_rank === 2 ? 'purple' : 'blue';
       const hasRec = w.recipes.length > 0;
       const hasDrop = w.drops.length > 0 || w.trades.length > 0;
+      const cmTag = w.combo_mult && w.combo_mult !== 1 ? ` (×${w.combo_mult})` : '';
+      const dpsVal = w.eff_dps || w.dps || 0;
       return `
-        <article class="item-card" data-wid="${esc(w.id)}">
+        <article class="item-card ${w.disabled_use ? 'off' : ''}" data-wid="${esc(w.id)}">
           <div class="ic-head">
             ${iconHtml(w.id, '⚔')}
             <div class="ic-titles">
               <div class="tag-row">
-                <span class="tag ${tCls}">${esc(w.tier)}</span>
+                ${tierPill(w.tier_grade, w.tier)}
                 <span class="tag">${esc(w.handed)} · ${esc(w.wtype)}</span>
                 <span class="tag teal">인챈트 ${w.enchant_limit}칸</span>
               </div>
               <div class="ic-name">${esc(w.ko)}</div>
-              <div class="ic-en">${esc(w.en)}</div>
+              <div class="ic-en">${esc(w.en)}${w.stage ? ` · ${esc(w.stage)}` : ''}</div>
             </div>
           </div>
           <div class="ic-stats">
             <span class="st-chip">공격력 <b>${esc(w.dmg)}</b></span>
             <span class="st-chip">공속 <b>${esc(w.spd)}</b></span>
-            ${w.dps > 0 ? `<span class="st-chip">DPS <b>${w.dps}</b></span>` : ''}
+            ${dpsVal > 0 ? `<span class="st-chip">실효 DPS <b>${dpsVal}</b>${cmTag}</span>` : ''}
             ${w.school ? `<span class="st-chip">${esc(w.school)}</span>` : ''}
           </div>
-          <div class="ic-desc">${esc(w.summary)}</div>
+          <div class="ic-desc">${esc(w.tier_analysis || w.summary)}</div>
           <div class="ic-foot">
             <span>${hasRec ? '조합법 있음' : '드롭/특수 획득'}${hasDrop ? ' · 확률표' : ''}</span>
             <span style="color:var(--accent);font-weight:700">문서 보기 →</span>
@@ -421,63 +495,92 @@ function updateWeaponsList() {
     })
     .join('');
   $('wGrid').querySelectorAll('.item-card').forEach((el) => (el.onclick = () => openArticle('weapon', el.dataset.wid)));
+  renderLoadMore(
+    'wMore',
+    visible.length,
+    list.length,
+    60,
+    () => { STATE.w.limit += 60; updateWeaponsList(); },
+    () => { STATE.w.limit = list.length; updateWeaponsList(); }
+  );
 }
 
 /* ---------- ARMORS ---------- */
 const A_CATS = [
   { id: 'all', label: '전체' },
-  { id: 'prominent', label: '태초 종결 (Prominent 17종)' },
-  { id: 'rpg_class', label: 'RPG 직업 방어구' },
-  { id: 'special', label: '네더라이트 확장 · 특수' },
+  { id: 'prominent', label: '태초 종결 (17종)' },
+  { id: 'rpg_class', label: '직업 방어구 (RPG)' },
+  { id: 'mcda', label: '던전 방어구 (MCDA 24종)' },
+  { id: 'special', label: '특수 · 신화 · 보스' },
 ];
+
+function matchArmorCat(a, cat) {
+  if (cat === 'all') return true;
+  if (cat === 'rpg_class') return a.category === 'rpg_class' || a.category === 'class';
+  return a.category === cat;
+}
 
 function renderArmors(el) {
   el.innerHTML = `
     <div class="wiki-header">
       <h1 class="wiki-h1">방어구 도감</h1>
-      <p class="wiki-lead">서버 내 주요 방어구 ${DB.armors.length}세트의 합산 방어력·강도, 2/4세트 실제 수치, 부위별 조합법, 바즈 왕국 NPC 거래 가격 및 던전 드롭 확률을 수록합니다.</p>
+      <p class="wiki-lead">서버 활성 방어구 전체 ${DB.armors.length}세트의 방어력·강도, S+~C 티어 분석, 인챈트 상한(6/8/10칸), 부위별 조합법 및 바즈 NPC 거래표입니다.</p>
     </div>
+    <details class="tier-legend">
+      <summary>📊 방어구 티어 평가 기준표 보기 (S+ ~ C)</summary>
+      <div class="tier-legend-body">
+        <div class="tier-legend-item">${tierPill('S+', 'S+ 종결')}<span>태초의 직업 방어구 17세트 (인챈트 10칸 + 2/4세트 종결 효과)</span></div>
+        <div class="tier-legend-item">${tierPill('S', 'S 최상위')}<span>영혼무희·타이탄의 수의·마도학자(재흡수+40)·얼음결속·사파이어/토파즈·테라강철·네더라이트 직업 상위</span></div>
+        <div class="tier-legend-item">${tierPill('A', 'A 상위 실전')}<span>RPG 2티어 직업 방어구(암살자/광전사/성전사 등), MCDA 영웅/다크, 신화/고급 네더라이트, 바닐라 네더라이트</span></div>
+        <div class="tier-legend-item">${tierPill('B', 'B 중반 주력')}<span>RPG 1티어 입문, MCDA 중반 세트(늑대/여우/거미 등), 마나합금·다이아몬드</span></div>
+        <div class="tier-legend-item">${tierPill('C', 'C 초반/입문')}<span>극초반 방어구 및 진화 재료·유틸 전용 경갑</span></div>
+      </div>
+    </details>
     <div class="toolbar">
       <div class="tool-row">
-        <input id="aQ" class="local-search" type="search" value="${esc(STATE.a.q)}" placeholder="방어구 이름, 세트 효과, 스탯 검색 (예: 암살자, 재흡수, 서리, 영혼무희, 저거너트...)" />
+        <input id="aQ" class="local-search" type="search" value="${esc(STATE.a.q)}" placeholder="방어구 이름, 세트 효과, 스탯 검색 (예: 암살자, 영혼무희, 타이탄, 재흡수, 사파이어, 테라강철...)" />
         <select id="aSort" class="select-sm">
-          <option value="tier" ${STATE.a.sort === 'tier' ? 'selected' : ''}>정렬: 티어순</option>
+          <option value="tier" ${STATE.a.sort === 'tier' ? 'selected' : ''}>정렬: 티어 · 종합점수순</option>
           <option value="armor" ${STATE.a.sort === 'armor' ? 'selected' : ''}>정렬: 방어력 높은 순</option>
           <option value="name" ${STATE.a.sort === 'name' ? 'selected' : ''}>정렬: 가나다순</option>
         </select>
       </div>
       <div id="aCats" class="tab-strip"></div>
+      <div id="aTiers" class="tier-strip"></div>
       <div id="aBuilds" class="chip-strip"></div>
     </div>
-    <div class="result-meta"><span id="aCnt"></span><span>카드를 선택하면 부위별 3×3 조합법, 총 재료 합계 및 NPC 직구 정보가 열립니다.</span></div>
+    <div class="result-meta"><span id="aCnt"></span><span>카드를 선택하면 티어 평가, 부위별 조합법 및 총 재료 합계가 열립니다.</span></div>
     <div id="aGrid" class="item-grid"></div>
+    <div id="aMore"></div>
   `;
-  $('aQ').oninput = (e) => { STATE.a.q = e.target.value; updateArmorsList(); };
-  $('aSort').onchange = (e) => { STATE.a.sort = e.target.value; updateArmorsList(); };
+  $('aQ').oninput = (e) => { STATE.a.q = e.target.value; STATE.a.limit = 60; updateArmorsList(); };
+  $('aSort').onchange = (e) => { STATE.a.sort = e.target.value; STATE.a.limit = 60; updateArmorsList(); };
   updateArmorsList();
 }
 
 function updateArmorsList() {
   $('aCats').innerHTML = A_CATS.map((c) => {
-    const cnt = c.id === 'all' ? DB.armors.length : DB.armors.filter((a) => a.category === c.id).length;
+    const cnt = DB.armors.filter((a) => matchArmorCat(a, c.id)).length;
     return `<button class="f-tab ${STATE.a.cat === c.id ? 'active' : ''}" data-c="${c.id}">${c.label} <span class="cnt">${cnt}</span></button>`;
   }).join('');
-  $('aCats').querySelectorAll('.f-tab').forEach((b) => (b.onclick = () => { STATE.a.cat = b.dataset.c; updateArmorsList(); }));
+  $('aCats').querySelectorAll('.f-tab').forEach((b) => (b.onclick = () => { STATE.a.cat = b.dataset.c; STATE.a.limit = 60; updateArmorsList(); }));
+
+  const catPool = DB.armors.filter((a) => matchArmorCat(a, STATE.a.cat));
+  renderTierStrip('aTiers', catPool, STATE.a.tier, (tg) => { STATE.a.tier = tg; STATE.a.limit = 60; updateArmorsList(); });
 
   $('aBuilds').innerHTML = W_BUILDS.map((b) => {
-    const lbl = b === 'all' ? '전체 빌드' : b === 'top' ? '종결 · 1티어만' : b;
+    const lbl = b === 'all' ? '전체 빌드' : b;
     return `<button class="f-chip ${STATE.a.build === b ? 'active' : ''}" data-b="${b}">${lbl}</button>`;
   }).join('');
-  $('aBuilds').querySelectorAll('.f-chip').forEach((b) => (b.onclick = () => { STATE.a.build = b.dataset.b; updateArmorsList(); }));
+  $('aBuilds').querySelectorAll('.f-chip').forEach((b) => (b.onclick = () => { STATE.a.build = b.dataset.b; STATE.a.limit = 60; updateArmorsList(); }));
 
   const kw = STATE.a.q.trim().toLowerCase();
-  const list = DB.armors
+  const list = catPool
     .filter((a) => {
-      if (STATE.a.cat !== 'all' && a.category !== STATE.a.cat) return false;
-      if (STATE.a.build === 'top' && a.tier_rank > 2) return false;
-      if (STATE.a.build !== 'all' && STATE.a.build !== 'top' && !a.builds.includes(STATE.a.build)) return false;
+      if (STATE.a.tier !== 'all' && a.tier_grade !== STATE.a.tier) return false;
+      if (STATE.a.build !== 'all' && !a.builds.includes(STATE.a.build)) return false;
       if (kw) {
-        const hay = [a.ko, a.en, a.id, a.stat_summary, a.summary, a.obtain, ...a.details, ...a.builds].join(' ').toLowerCase();
+        const hay = [a.ko, a.en, a.id, a.stat_summary, a.summary, a.tier_analysis || '', a.obtain, ...a.details, ...a.builds].join(' ').toLowerCase();
         return kw.split(/\s+/).every((t) => hay.includes(t));
       }
       return true;
@@ -485,17 +588,18 @@ function updateArmorsList() {
     .sort((a, b) => {
       if (STATE.a.sort === 'armor') return b.armor_val - a.armor_val || a.tier_rank - b.tier_rank;
       if (STATE.a.sort === 'name') return a.ko.localeCompare(b.ko, 'ko');
-      return a.tier_rank - b.tier_rank || b.armor_val - a.armor_val || a.ko.localeCompare(b.ko, 'ko');
+      return a.tier_rank - b.tier_rank || (b.tier_score || 0) - (a.tier_score || 0) || b.armor_val - a.armor_val;
     });
 
   $('aCnt').innerHTML = `검색 결과: <b>${list.length}</b> / 전체 ${DB.armors.length}세트`;
   if (!list.length) {
     $('aGrid').innerHTML = `<div class="notice-box">조건에 일치하는 방어구가 없습니다.</div>`;
+    $('aMore').innerHTML = '';
     return;
   }
-  $('aGrid').innerHTML = list
+  const visible = list.slice(0, STATE.a.limit);
+  $('aGrid').innerHTML = visible
     .map((a) => {
-      const tCls = a.tier_rank === 1 ? 'gold' : a.tier_rank === 2 ? 'purple' : 'blue';
       const hasRec = a.piece_recipes.length > 0;
       const hasNpc = a.trades.length > 0;
       return `
@@ -504,16 +608,16 @@ function updateArmorsList() {
             ${iconHtml(a.id, '🛡')}
             <div class="ic-titles">
               <div class="tag-row">
-                <span class="tag ${tCls}">${esc(a.tier)}</span>
+                ${tierPill(a.tier_grade, a.tier)}
                 <span class="tag">방어 ${esc(a.armor_str)} · 강도 ${esc(a.toughness)}</span>
                 <span class="tag teal">인챈트 ${a.enchant_limit}칸</span>
               </div>
               <div class="ic-name">${esc(a.ko)}</div>
-              <div class="ic-en">${esc(a.en)}</div>
+              <div class="ic-en">${esc(a.en)}${a.stage ? ` · ${esc(a.stage)}` : ''}</div>
             </div>
           </div>
           <div class="ic-stats"><span class="st-chip">${esc(a.stat_summary)}</span></div>
-          <div class="ic-desc">${esc(a.summary)}</div>
+          <div class="ic-desc">${esc(a.tier_analysis || a.summary)}</div>
           <div class="ic-foot">
             <span>${hasRec ? '부위별 조합법' : '대장간/진행 획득'}${hasNpc ? ' · 바즈 NPC 직구' : ''}</span>
             <span style="color:var(--accent);font-weight:700">문서 보기 →</span>
@@ -522,6 +626,134 @@ function updateArmorsList() {
     })
     .join('');
   $('aGrid').querySelectorAll('.item-card').forEach((el) => (el.onclick = () => openArticle('armor', el.dataset.aid)));
+  renderLoadMore(
+    'aMore',
+    visible.length,
+    list.length,
+    60,
+    () => { STATE.a.limit += 60; updateArmorsList(); },
+    () => { STATE.a.limit = list.length; updateArmorsList(); }
+  );
+}
+
+/* ---------- TRINKETS (BRAND NEW!) ---------- */
+const T_SLOTS = [
+  { id: 'all', label: '전체 슬롯' },
+  { id: 'ring', label: '반지' },
+  { id: 'necklace', label: '목걸이' },
+  { id: 'glove', label: '장갑 · 완갑' },
+  { id: 'belt', label: '벨트 · 허리띠' },
+  { id: 'back', label: '등 · 배낭 · 날개' },
+  { id: 'misc', label: '모자 · 신발 · 부적' },
+];
+
+function renderTrinkets(el) {
+  el.innerHTML = `
+    <div class="wiki-header">
+      <h1 class="wiki-h1">장신구 도감 (Trinkets)</h1>
+      <p class="wiki-lead">서버 활성 전투·유틸 장신구 ${DB.trinkets.length}종의 슬롯별 실측 수치, S+~C 티어 평가 및 조합·드롭 정보입니다. (Jewelry · Death Knights · Extra RPG · Artifacts · Things · Botania · 배낭 · 날개 · 부적)</p>
+    </div>
+    <div class="notice-box warn">
+      <b>서버 금지 장신구 주의 (<code>item_obliterator.json5</code>)</b> — <b>야생의 발톱(Feral Claws)</b>, <b>부서진 시계(Broken Watch)</b>, <b>빈 융합체(Empty Agglomeration)</b>, <b>보타니아 망토류(*_cloak)</b>는 서버에서 금지되어 본 도감에서 제외되었습니다. (근접 장갑은 <b>뱀파이어 장갑 / 힘의 장갑 / 거북 완갑</b>을 추천합니다.)
+    </div>
+    <div class="toolbar">
+      <div class="tool-row">
+        <input id="tQ" class="local-search" type="search" value="${esc(STATE.t.q)}" placeholder="장신구 이름, 효과, 모드 검색 (예: 엔젤리스타, 뱀파이어, 거북 완갑, 재흡수, 드래곤, 오딘, 물약 부적...)" />
+        <select id="tSort" class="select-sm">
+          <option value="tier" ${STATE.t.sort === 'tier' ? 'selected' : ''}>정렬: 티어순 (S+→C)</option>
+          <option value="slot" ${STATE.t.sort === 'slot' ? 'selected' : ''}>정렬: 슬롯별</option>
+          <option value="name" ${STATE.t.sort === 'name' ? 'selected' : ''}>정렬: 가나다순</option>
+        </select>
+      </div>
+      <div id="tSlots" class="tab-strip"></div>
+      <div id="tTiers" class="tier-strip"></div>
+      <div id="tBuilds" class="chip-strip"></div>
+    </div>
+    <div class="result-meta"><span id="tCnt"></span><span>카드를 선택하면 정확한 서버 실측 수치, 티어 분석 및 조합/드롭처가 열립니다.</span></div>
+    <div id="tGrid" class="item-grid"></div>
+    <div id="tMore"></div>
+  `;
+  $('tQ').oninput = (e) => { STATE.t.q = e.target.value; STATE.t.limit = 60; updateTrinketsList(); };
+  $('tSort').onchange = (e) => { STATE.t.sort = e.target.value; STATE.t.limit = 60; updateTrinketsList(); };
+  updateTrinketsList();
+}
+
+function updateTrinketsList() {
+  $('tSlots').innerHTML = T_SLOTS.map((s) => {
+    const cnt = s.id === 'all' ? DB.trinkets.length : DB.trinkets.filter((t) => t.slot === s.id).length;
+    return `<button class="f-tab ${STATE.t.slot === s.id ? 'active' : ''}" data-s="${s.id}">${s.label} <span class="cnt">${cnt}</span></button>`;
+  }).join('');
+  $('tSlots').querySelectorAll('.f-tab').forEach((b) => (b.onclick = () => { STATE.t.slot = b.dataset.s; STATE.t.limit = 60; updateTrinketsList(); }));
+
+  const slotPool = STATE.t.slot === 'all' ? DB.trinkets : DB.trinkets.filter((t) => t.slot === STATE.t.slot);
+  renderTierStrip('tTiers', slotPool, STATE.t.tier, (tg) => { STATE.t.tier = tg; STATE.t.limit = 60; updateTrinketsList(); });
+
+  $('tBuilds').innerHTML = W_BUILDS.map((b) => {
+    const lbl = b === 'all' ? '전체 빌드' : b;
+    return `<button class="f-chip ${STATE.t.build === b ? 'active' : ''}" data-b="${b}">${lbl}</button>`;
+  }).join('');
+  $('tBuilds').querySelectorAll('.f-chip').forEach((b) => (b.onclick = () => { STATE.t.build = b.dataset.b; STATE.t.limit = 60; updateTrinketsList(); }));
+
+  const kw = STATE.t.q.trim().toLowerCase();
+  const list = slotPool
+    .filter((t) => {
+      if (STATE.t.tier !== 'all' && t.tier_grade !== STATE.t.tier) return false;
+      if (STATE.t.build !== 'all' && !t.builds.includes(STATE.t.build)) return false;
+      if (kw) {
+        const hay = [t.ko, t.en, t.id, t.mod, t.slot_label, t.stats, t.summary, t.tier_analysis, t.obtain, ...t.abilities, ...t.builds].join(' ').toLowerCase();
+        return kw.split(/\s+/).every((tk) => hay.includes(tk));
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      if (STATE.t.sort === 'slot') return a.slot.localeCompare(b.slot) || a.tier_rank - b.tier_rank || a.ko.localeCompare(b.ko, 'ko');
+      if (STATE.t.sort === 'name') return a.ko.localeCompare(b.ko, 'ko');
+      return a.tier_rank - b.tier_rank || a.slot.localeCompare(b.slot) || a.ko.localeCompare(b.ko, 'ko');
+    });
+
+  $('tCnt').innerHTML = `검색 결과: <b>${list.length}</b> / 전체 ${DB.trinkets.length}종`;
+  if (!list.length) {
+    $('tGrid').innerHTML = `<div class="notice-box">조건에 일치하는 장신구가 없습니다.</div>`;
+    $('tMore').innerHTML = '';
+    return;
+  }
+  const visible = list.slice(0, STATE.t.limit);
+  $('tGrid').innerHTML = visible
+    .map((t) => {
+      const hasRec = t.recipes.length > 0;
+      const hasDrop = t.drops.length > 0 || t.trades.length > 0;
+      return `
+        <article class="item-card" data-tid="${esc(t.id)}">
+          <div class="ic-head">
+            ${iconHtml(t.id, '💍')}
+            <div class="ic-titles">
+              <div class="tag-row">
+                ${tierPill(t.tier_grade, t.tier)}
+                <span class="tag blue">${esc(t.slot_label)}</span>
+                <span class="tag">${esc(t.mod)}</span>
+              </div>
+              <div class="ic-name">${esc(t.ko)}</div>
+              <div class="ic-en">${esc(t.en)} · ${esc(t.stage)}</div>
+            </div>
+          </div>
+          <div class="ic-stats"><span class="st-chip"><b>${esc(t.stats)}</b></span></div>
+          <div class="ic-desc">${esc(t.tier_analysis)}</div>
+          <div class="ic-foot">
+            <span>${hasRec ? '조합법 있음' : '탐험/드롭/보상'}${hasDrop ? ' · 확률표' : ''}</span>
+            <span style="color:var(--accent);font-weight:700">문서 보기 →</span>
+          </div>
+        </article>`;
+    })
+    .join('');
+  $('tGrid').querySelectorAll('.item-card').forEach((el) => (el.onclick = () => openArticle('trinket', el.dataset.tid)));
+  renderLoadMore(
+    'tMore',
+    visible.length,
+    list.length,
+    60,
+    () => { STATE.t.limit += 60; updateTrinketsList(); },
+    () => { STATE.t.limit = list.length; updateTrinketsList(); }
+  );
 }
 
 /* ---------- SPELLBOOKS ---------- */
@@ -630,17 +862,23 @@ const E_CHIPS = [
 ];
 
 function renderEnchants(el) {
+  const actCnt = DB.enchants.filter((e) => !e.disabled).length;
+  const offCnt = DB.enchants.filter((e) => e.disabled).length;
   el.innerHTML = `
     <div class="wiki-header">
-      <h1 class="wiki-h1">인챈트 도감</h1>
-      <p class="wiki-lead">서버 <code>zenith/enchantments.cfg</code> 기준 활성 인챈트 166종과 서버 비활성화(OFF) 18종을 포함한 전체 ${DB.enchants.length}종의 최대 레벨, 획득 경로 및 호환 규칙입니다.</p>
+      <h1 class="wiki-h1">인챈트 도감 (전수조사)</h1>
+      <p class="wiki-lead">서버 <code>zenith/enchantments.cfg</code> 기준 실제 활성 인챈트 ${actCnt}종과 서버 비활성화(OFF) ${offCnt}종을 포함한 전체 ${DB.enchants.length}종의 최대 레벨, 획득 경로 및 바이트코드 실측 충돌·호환 규칙입니다.</p>
     </div>
     <div class="notice-box">
-      <b>서버 핵심 규칙</b> — 장비당 인챈트 상한: 일반 <b>6개</b> · 고유/전설 <b>8개</b> · 종결 유물/태초 <b>10개</b>. <code>unrestricted_enchanting.json5</code> 적용으로 <b>보호 + 화염/폭발/발사체/마법 보호 + Extra RPG 6대 방어 인챈트 전부 동시 장착 가능</b>. (단, <b>광휘↔흡혈</b> · <b>수수께끼의 공명기↔힘</b> 동시 불가)
+      <b>서버 핵심 충돌 · 호환 규칙 (바이트코드 실측)</b> —
+      ① <b>방어 중복 허용</b>: 보호 + 4대 속성 보호 + Extra RPG 6대 방어 인챈트 전부 동시 가능.
+      ② <b>MCDW 딜 증가(치명타·추가 사격·매복·발전기 등)</b> ↔ <b>MCDW 광역(약화·소용돌이·천둥·충격파 등)</b> 동시 불가 (그룹 내 1택).
+      ③ <b>광휘(Radiance)</b>는 치명타와 호환되지만 광역 그룹·흡혈과 충돌.
+      ④ <b>수호의 일격·관통 일격</b>은 충돌 없음 · <b>주문 가속(Haste)</b>은 전용 태그 무기만 가능(속삭이는 바람 불가).
     </div>
     <div class="toolbar">
       <div class="tool-row">
-        <input id="eQ" class="local-search" type="search" value="${esc(STATE.e.q)}" placeholder="인챈트 이름, 영문명, 효과 검색 (예: 치명타, 수호, 추가 사격, 혼신, 수집가, 구르기, Void...)" />
+        <input id="eQ" class="local-search" type="search" value="${esc(STATE.e.q)}" placeholder="인챈트 이름, 영문명, 충돌 그룹, 효과 검색 (예: 치명타, 수호, 추가 사격, 약화, 관통, 구르기...)" />
         <select id="eSort" class="select-sm">
           <option value="tier" ${STATE.e.sort === 'tier' ? 'selected' : ''}>정렬: 중요도순</option>
           <option value="maxlv" ${STATE.e.sort === 'maxlv' ? 'selected' : ''}>정렬: 최대 레벨 높은 순</option>
@@ -651,35 +889,37 @@ function renderEnchants(el) {
       <div id="eCats" class="tab-strip"></div>
       <div id="eChips" class="chip-strip"></div>
     </div>
-    <div class="result-meta"><span id="eCnt"></span><span>카드를 선택하면 획득 경로 상세표와 마법책 정보를 볼 수 있습니다.</span></div>
+    <div class="result-meta"><span id="eCnt"></span><span>카드를 선택하면 바이트코드 실측 충돌 규칙과 획득 경로 상세표가 열립니다.</span></div>
     <div id="eGrid" class="item-grid"></div>
+    <div id="eMore"></div>
   `;
-  $('eQ').oninput = (e) => { STATE.e.q = e.target.value; updateEnchantsList(); };
-  $('eSort').onchange = (e) => { STATE.e.sort = e.target.value; updateEnchantsList(); };
+  $('eQ').oninput = (e) => { STATE.e.q = e.target.value; STATE.e.limit = 80; updateEnchantsList(); };
+  $('eSort').onchange = (e) => { STATE.e.sort = e.target.value; STATE.e.limit = 80; updateEnchantsList(); };
   updateEnchantsList();
 }
 
 function updateEnchantsList() {
   $('eCats').innerHTML = E_CATS.map((c) => {
-    const cnt = c.id === 'all' ? DB.enchants.length : DB.enchants.filter((e) => e.cat === c.id).length;
+    const cnt = c.id === 'all' ? DB.enchants.length : DB.enchants.filter((e) => (e.disabled ? 'disabled' : e.cat) === c.id).length;
     return `<button class="f-tab ${STATE.e.cat === c.id ? 'active' : ''}" data-c="${c.id}">${c.label} <span class="cnt">${cnt}</span></button>`;
   }).join('');
-  $('eCats').querySelectorAll('.f-tab').forEach((b) => (b.onclick = () => { STATE.e.cat = b.dataset.c; updateEnchantsList(); }));
+  $('eCats').querySelectorAll('.f-tab').forEach((b) => (b.onclick = () => { STATE.e.cat = b.dataset.c; STATE.e.limit = 80; updateEnchantsList(); }));
 
   $('eChips').innerHTML = E_CHIPS.map((c) => `<button class="f-chip ${STATE.e.chip === c.id ? 'active' : ''}" data-ch="${c.id}">${c.label}</button>`).join('');
-  $('eChips').querySelectorAll('.f-chip').forEach((b) => (b.onclick = () => { STATE.e.chip = b.dataset.ch; updateEnchantsList(); }));
+  $('eChips').querySelectorAll('.f-chip').forEach((b) => (b.onclick = () => { STATE.e.chip = b.dataset.ch; STATE.e.limit = 80; updateEnchantsList(); }));
 
   const kw = STATE.e.q.trim().toLowerCase();
   const list = DB.enchants
     .filter((e) => {
-      if (STATE.e.cat !== 'all' && e.cat !== STATE.e.cat) return false;
+      const eCat = e.disabled ? 'disabled' : e.cat;
+      if (STATE.e.cat !== 'all' && eCat !== STATE.e.cat) return false;
       if (STATE.e.chip === 'top' && e.tier_rank > 2) return false;
       if (STATE.e.chip === 'trade' && !e.tradeable) return false;
       if (STATE.e.chip === 'treasure' && !(e.treasure || (!e.discoverable && !e.disabled))) return false;
       if (STATE.e.chip === 'changed' && !e.has_server_change) return false;
-      if (STATE.e.chip.startsWith('mod:') && e.mod_chip !== STATE.e.chip.slice(4)) return false;
+      if (STATE.e.chip.startsWith('mod:') && (e.mod_chip || e.mod) !== STATE.e.chip.slice(4)) return false;
       if (kw) {
-        const hay = [e.ko, e.en, e.id, e.mod, e.slot, e.desc, e.note, e.obtain].join(' ').toLowerCase();
+        const hay = [e.ko, e.en, e.id, e.mod, e.slot || e.target || '', e.desc, e.note || '', e.obtain || '', e.compat_group || '', e.synergy_note || '', ...(e.conflicts || [])].join(' ').toLowerCase();
         return kw.split(/\s+/).every((t) => hay.includes(t));
       }
       return true;
@@ -694,38 +934,53 @@ function updateEnchantsList() {
   $('eCnt').innerHTML = `검색 결과: <b>${list.length}</b> / 전체 ${DB.enchants.length}종`;
   if (!list.length) {
     $('eGrid').innerHTML = `<div class="notice-box">조건에 일치하는 인챈트가 없습니다.</div>`;
+    $('eMore').innerHTML = '';
     return;
   }
-  $('eGrid').innerHTML = list
+  const visible = list.slice(0, STATE.e.limit);
+  $('eGrid').innerHTML = visible
     .map((e) => {
       const tCls = e.disabled || e.tier_rank === 6 ? 'red' : e.tier_rank === 1 ? 'gold' : e.tier_rank === 2 ? 'purple' : 'blue';
+      const lootLv = e.loot_lv != null ? e.loot_lv : e.loot_max_lv;
       const lvBadge = e.disabled
         ? `<span class="tag red">비활성화</span>`
-        : `<span class="tag teal">최대 Lv.${e.max_lv}${e.loot_lv !== e.max_lv ? ` (드롭 ${e.loot_lv})` : ''}</span>`;
+        : `<span class="tag teal">최대 Lv.${e.max_lv}${lootLv && lootLv !== e.max_lv ? ` (드롭 ${lootLv})` : ''}</span>`;
+      const hasConf = !e.disabled && (e.conflicts || []).length > 0;
+      const cgTag = e.compat_group && e.compat_group !== '일반 인챈트'
+        ? `<span class="tag ${e.disabled ? 'red' : hasConf ? 'gold' : 'green'}">${esc(e.compat_group)}</span>`
+        : '';
       return `
         <article class="item-card ${e.disabled ? 'off' : ''}" data-eid="${esc(e.id)}">
           <div class="ic-head">
             <div class="ic-titles">
               <div class="tag-row">
                 <span class="tag ${tCls}">${esc(e.tier)}</span>
-                <span class="tag">${esc(e.slot)}</span>
+                <span class="tag">${esc(e.slot || e.target || '일반')}</span>
                 ${lvBadge}
-                <span class="tag">${esc(e.mod_chip)}</span>
+                ${cgTag}
               </div>
               <div class="ic-name">${esc(e.ko)}</div>
-              <div class="ic-en">${esc(e.en)} · ${esc(e.rarity)}</div>
+              <div class="ic-en">${esc(e.en)} · ${esc(e.mod_chip || e.mod)}${e.rarity ? ` · ${esc(e.rarity)}` : ''}</div>
             </div>
           </div>
           <div class="ic-desc full">${esc(e.desc)}</div>
-          ${e.note ? `<div style="font-size:0.77rem;color:${e.disabled ? 'var(--red)' : 'var(--gold)'}">${esc(e.note)}</div>` : ''}
+          ${e.note ? `<div style="font-size:0.78rem;color:${e.disabled ? 'var(--red)' : 'var(--gold)'}">${esc(e.note)}</div>` : ''}
           <div class="ic-foot">
-            <span>${esc(e.obtain)}</span>
-            <span style="color:var(--accent);font-weight:700">상세 →</span>
+            <span>${esc(e.obtain || (e.disabled ? '서버 설정 비활성화' : '마법 부여대 / 상자 / 거래'))}</span>
+            <span style="color:var(--accent);font-weight:700">호환·상세 →</span>
           </div>
         </article>`;
     })
     .join('');
   $('eGrid').querySelectorAll('.item-card').forEach((el) => (el.onclick = () => openArticle('enchant', el.dataset.eid)));
+  renderLoadMore(
+    'eMore',
+    visible.length,
+    list.length,
+    80,
+    () => { STATE.e.limit += 80; updateEnchantsList(); },
+    () => { STATE.e.limit = list.length; updateEnchantsList(); }
+  );
 }
 
 /* ---------- BOSSES ---------- */
@@ -1110,7 +1365,7 @@ function renderBookmarks(el) {
     })
     .filter(Boolean);
 
-  const kindLbl = { weapon: '무기', armor: '방어구', spellbook: '주문서', enchant: '인챈트', eye: '엔드의 눈', boss: '보스' };
+  const kindLbl = { weapon: '무기', armor: '방어구', trinket: '장신구', spellbook: '주문서', enchant: '인챈트', eye: '엔드의 눈', boss: '보스' };
 
   el.innerHTML = `
     <div class="wiki-header">
@@ -1159,7 +1414,7 @@ function openArticle(kind, id, pushHash = true) {
   bmBtn.textContent = isBm ? '★ 저장됨' : '☆ 저장';
   bmBtn.classList.toggle('saved', isBm);
 
-  const kindLabel = { weapon: '무기 도감', armor: '방어구 도감', spellbook: '주문서 도감', enchant: '인챈트 도감', eye: '엔드의 눈', boss: '보스 도감' }[kind];
+  const kindLabel = { weapon: '무기 도감', armor: '방어구 도감', trinket: '장신구 도감', spellbook: '주문서 도감', enchant: '인챈트 도감', eye: '엔드의 눈', boss: '보스 도감' }[kind];
   $('articleCrumb').textContent = `${kindLabel} / ${obj.ko}`;
 
   const body = $('articleBody');
@@ -1169,17 +1424,28 @@ function openArticle(kind, id, pushHash = true) {
       ? obj.recipes.map((r) => renderSingleRecipe(r, obj.ko)).join('')
       : `<div class="notice-box">별도의 제작대 조합법이 없는 드롭·보상·거래 전용 무기입니다.</div>`;
     const giveCmd = `/give @s ${obj.id}`;
+    const effVal = obj.eff_dps || obj.dps || 0;
+    const cmStr = obj.combo_mult && obj.combo_mult !== 1 ? `×${obj.combo_mult}${obj.combo_hits ? ` (${obj.combo_hits}타 평균)` : ''}` : '×1.0 (표준)';
     body.innerHTML = `
       <div class="article-top">
         <div>
           <div class="tag-row">
-            <span class="tag gold">${esc(obj.tier)}</span>
+            ${tierPill(obj.tier_grade, obj.tier)}
             <span class="tag">${esc(obj.category_label)}</span>
             <span class="tag teal">인챈트 최대 ${obj.enchant_limit}개</span>
+            ${obj.stage ? `<span class="tag blue">${esc(obj.stage)}</span>` : ''}
           </div>
           <h2 class="article-title">${esc(obj.ko)}</h2>
           <div class="article-en">${esc(obj.en)}</div>
           <p class="article-summary">${esc(obj.summary)}</p>
+          <div class="tier-analysis-box">
+            <div class="tier-analysis-head">
+              ${tierPill(obj.tier_grade, `${obj.tier_grade || ''} 등급`, true)}
+              ${obj.tier_score ? `<span class="tag gold">종합 ${obj.tier_score}점</span>` : ''}
+              ${obj.spell_compat ? `<span class="tag ${obj.spell_compat.includes('호환') ? 'green' : ''}">${esc(obj.spell_compat)}</span>` : ''}
+            </div>
+            <div class="tier-analysis-text">${esc(obj.tier_analysis || obj.summary)}</div>
+          </div>
         </div>
         <aside class="infobox">
           <div class="infobox-head">
@@ -1187,10 +1453,12 @@ function openArticle(kind, id, pushHash = true) {
             <div><div class="infobox-title">${esc(obj.ko)}</div><div class="infobox-id mono">${esc(obj.id)}</div></div>
           </div>
           <table>
+            <tr><th>티어 / 단계</th><td>${esc(obj.tier)} (${esc(obj.stage || '-')})</td></tr>
             <tr><th>무기 종류</th><td>${esc(obj.wtype)} (${esc(obj.handed)})</td></tr>
             <tr><th>공격력</th><td>${esc(obj.dmg)}</td></tr>
             <tr><th>공격 속도</th><td>${esc(obj.spd)}</td></tr>
-            ${obj.dps > 0 ? `<tr><th>기초 DPS</th><td>${obj.dps}</td></tr>` : ''}
+            ${effVal > 0 ? `<tr><th>실효 DPS</th><td><b>${effVal}</b>${obj.dps && obj.dps !== effVal ? ` (단순 ${obj.dps})` : ''}</td></tr>` : ''}
+            ${obj.combo_mult ? `<tr><th>콤보 배율</th><td>${esc(cmStr)}</td></tr>` : ''}
             ${obj.range > 0 ? `<tr><th>사거리</th><td>${obj.range} 블록</td></tr>` : ''}
             ${obj.school ? `<tr><th>속성 / 계열</th><td>${esc(obj.school)}</td></tr>` : ''}
             <tr><th>인챈트 상한</th><td>최대 ${obj.enchant_limit}개</td></tr>
@@ -1210,7 +1478,6 @@ function openArticle(kind, id, pushHash = true) {
     `;
     $('artCopyCmd').onclick = () => copyText(giveCmd, '/give 명령어 복사 완료');
   } else if (kind === 'armor') {
-    // Calculate 4-piece combined crafting material summary if shaped/shapeless
     const totalMats = {};
     for (const pr of obj.piece_recipes) {
       const r = pr.recipe;
@@ -1224,7 +1491,7 @@ function openArticle(kind, id, pushHash = true) {
       }
     }
     const totalHtml = Object.keys(totalMats).length
-      ? `<div class="notice-box"><b>4부위 풀세트 총 필요 재료</b>: ${Object.entries(totalMats)
+      ? `<div class="notice-box"><b>풀세트 총 필요 재료</b>: ${Object.entries(totalMats)
           .map(([k, v]) => `${esc(k)} <b>×${v}</b>`)
           .join(' · ')}</div>`
       : '';
@@ -1234,13 +1501,22 @@ function openArticle(kind, id, pushHash = true) {
       <div class="article-top">
         <div>
           <div class="tag-row">
-            <span class="tag gold">${esc(obj.tier)}</span>
+            ${tierPill(obj.tier_grade, obj.tier)}
             <span class="tag">${esc(obj.category_label)}</span>
             <span class="tag teal">인챈트 최대 ${obj.enchant_limit}개</span>
+            ${obj.stage ? `<span class="tag blue">${esc(obj.stage)}</span>` : ''}
           </div>
           <h2 class="article-title">${esc(obj.ko)}</h2>
           <div class="article-en">${esc(obj.en)}</div>
           <p class="article-summary">${esc(obj.summary)}</p>
+          <div class="tier-analysis-box">
+            <div class="tier-analysis-head">
+              ${tierPill(obj.tier_grade, `${obj.tier_grade || ''} 등급`, true)}
+              ${obj.tier_score ? `<span class="tag gold">종합 ${obj.tier_score}점</span>` : ''}
+              ${obj.stage ? `<span class="tag">${esc(obj.stage)}</span>` : ''}
+            </div>
+            <div class="tier-analysis-text">${esc(obj.tier_analysis || obj.summary)}</div>
+          </div>
         </div>
         <aside class="infobox">
           <div class="infobox-head">
@@ -1248,6 +1524,7 @@ function openArticle(kind, id, pushHash = true) {
             <div><div class="infobox-title">${esc(obj.ko)}</div><div class="infobox-id mono">${esc(obj.id)}</div></div>
           </div>
           <table>
+            <tr><th>티어 / 단계</th><td>${esc(obj.tier)} (${esc(obj.stage || '-')})</td></tr>
             <tr><th>풀세트 방어력</th><td>${esc(obj.armor_str)}</td></tr>
             <tr><th>방어 강도</th><td>${esc(obj.toughness)}</td></tr>
             <tr><th>핵심 스탯</th><td>${esc(obj.stat_summary)}</td></tr>
@@ -1269,7 +1546,7 @@ function openArticle(kind, id, pushHash = true) {
       </div>
       <div class="article-sec"><h3>획득처 · NPC 거래 · 던전 드롭 확률</h3>${renderDropsAndTradesTable(obj.drops, obj.trades, obj.obtain)}</div>
       <details class="admin-details">
-        <summary>관리자 테스트용 지급 명령어 (4부위)</summary>
+        <summary>관리자 테스트용 지급 명령어 (${obj.pieces.length}부위)</summary>
         <div class="cmd-row"><code class="cmd-code">${esc(giveCmd)}</code><button class="bar-btn" id="artCopyCmd">복사</button></div>
       </details>
     `;
@@ -1285,7 +1562,59 @@ function openArticle(kind, id, pushHash = true) {
       };
       drawPiece();
     }
-    $('artCopyCmd').onclick = () => copyText(giveCmd, '4부위 /give 명령어 복사 완료');
+    $('artCopyCmd').onclick = () => copyText(giveCmd, '/give 명령어 복사 완료');
+  } else if (kind === 'trinket') {
+    const recHtml = obj.recipes.length
+      ? obj.recipes.map((r) => renderSingleRecipe(r, obj.ko)).join('')
+      : `<div class="notice-box">별도의 제작대 조합법이 없는 던전 상자 · 보스 · 퀘스트 보상 전용 장신구입니다.</div>`;
+    const giveCmd = `/give @s ${obj.id}`;
+    body.innerHTML = `
+      <div class="article-top">
+        <div>
+          <div class="tag-row">
+            ${tierPill(obj.tier_grade, obj.tier)}
+            <span class="tag blue">${esc(obj.slot_label)}</span>
+            <span class="tag">${esc(obj.mod)}</span>
+            <span class="tag teal">${esc(obj.stage)}</span>
+          </div>
+          <h2 class="article-title">${esc(obj.ko)}</h2>
+          <div class="article-en">${esc(obj.en)} · <code>${esc(obj.id)}</code></div>
+          <p class="article-summary">${esc(obj.summary)}</p>
+          <div class="tier-analysis-box">
+            <div class="tier-analysis-head">
+              ${tierPill(obj.tier_grade, `${obj.tier_grade} 등급`, true)}
+              <span class="tag">${esc(obj.stage)}</span>
+              ${(obj.builds || []).map((b) => `<span class="tag purple">${esc(b)}</span>`).join('')}
+            </div>
+            <div class="tier-analysis-text">${esc(obj.tier_analysis)}</div>
+          </div>
+        </div>
+        <aside class="infobox">
+          <div class="infobox-head">
+            ${iconHtml(obj.id, '💍', 'lg')}
+            <div><div class="infobox-title">${esc(obj.ko)}</div><div class="infobox-id mono">${esc(obj.id)}</div></div>
+          </div>
+          <table>
+            <tr><th>티어 등급</th><td>${esc(obj.tier)}</td></tr>
+            <tr><th>장착 슬롯</th><td>${esc(obj.slot_label)}</td></tr>
+            <tr><th>핵심 수치</th><td>${esc(obj.stats)}</td></tr>
+            <tr><th>추천 단계</th><td>${esc(obj.stage)}</td></tr>
+            <tr><th>출처 모드</th><td>${esc(obj.mod)}</td></tr>
+          </table>
+        </aside>
+      </div>
+      <div class="article-sec">
+        <h3>상세 능력 및 실전 운용</h3>
+        <ul class="bullet-list">${obj.abilities.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>
+      </div>
+      <div class="article-sec"><h3>조합법 (서버 실제 레시피)</h3>${recHtml}</div>
+      <div class="article-sec"><h3>획득처 · 드롭 확률 · 거래</h3>${renderDropsAndTradesTable(obj.drops, obj.trades, obj.obtain)}</div>
+      <details class="admin-details">
+        <summary>관리자 테스트용 지급 명령어</summary>
+        <div class="cmd-row"><code class="cmd-code">${esc(giveCmd)}</code><button class="bar-btn" id="artCopyCmd">복사</button></div>
+      </details>
+    `;
+    $('artCopyCmd').onclick = () => copyText(giveCmd, '/give 명령어 복사 완료');
   } else if (kind === 'spellbook') {
     const recHtml = obj.recipes.length
       ? obj.recipes.map((r) => renderSingleRecipe(r, obj.ko)).join('')
@@ -1342,12 +1671,27 @@ function openArticle(kind, id, pushHash = true) {
     $('artCopyCmd').onclick = () => copyText(giveCmd, '/give 명령어 복사 완료');
   } else if (kind === 'enchant') {
     const maxCmd = `/give @s minecraft:enchanted_book{StoredEnchantments:[{id:"${obj.id}",lvl:${obj.max_lv || 1}s}]}`;
+    const lootLv = obj.loot_lv != null ? obj.loot_lv : obj.loot_max_lv;
+    const confs = obj.conflicts || [];
+    const compatHtml = `
+      <div class="compat-box">
+        <div class="compat-row">
+          <span class="tag ${obj.disabled ? 'red' : confs.length ? 'gold' : 'green'}">${esc(obj.compat_group || '일반 인챈트')}</span>
+          <span style="font-size:0.8rem;color:var(--muted)">서버 실제 바이트코드 · 컨피그 검증 기준</span>
+        </div>
+        ${
+          confs.length
+            ? `<ul class="compat-conflicts">${confs.map((c) => `<li>✕ 충돌/제약: ${esc(c)}</li>`).join('')}</ul>`
+            : `<div style="font-size:0.82rem;color:var(--green);font-weight:700">✓ 주요 전투 인챈트와 충돌 없음</div>`
+        }
+        ${obj.synergy_note ? `<div class="compat-synergy"><b>실전 시너지 · 서버 규칙:</b> ${esc(obj.synergy_note)}</div>` : ''}
+      </div>`;
     body.innerHTML = `
       <div class="article-top">
         <div>
           <div class="tag-row">
             <span class="tag ${obj.disabled ? 'red' : 'gold'}">${esc(obj.tier)}</span>
-            <span class="tag">${esc(obj.slot)}</span>
+            <span class="tag">${esc(obj.slot || obj.target || '일반')}</span>
             <span class="tag">${esc(obj.mod)}</span>
           </div>
           <h2 class="article-title">${esc(obj.ko)}</h2>
@@ -1362,12 +1706,17 @@ function openArticle(kind, id, pushHash = true) {
           </div>
           <table>
             <tr><th>서버 최대 레벨</th><td>${obj.disabled ? '비활성화 (OFF)' : `Lv.${obj.max_lv}`}</td></tr>
-            ${!obj.disabled ? `<tr><th>상자 드롭 최대</th><td>Lv.${obj.loot_lv}</td></tr>` : ''}
-            <tr><th>희귀도</th><td>${esc(obj.rarity)}</td></tr>
-            <tr><th>적용 부위</th><td>${esc(obj.slot)}</td></tr>
+            ${!obj.disabled && lootLv ? `<tr><th>상자 드롭 최대</th><td>Lv.${lootLv}</td></tr>` : ''}
+            <tr><th>희귀도</th><td>${esc(obj.rarity || '-')}</td></tr>
+            <tr><th>적용 부위</th><td>${esc(obj.slot || obj.target || '-')}</td></tr>
+            <tr><th>호환 그룹</th><td>${esc(obj.compat_group || '일반')}</td></tr>
             <tr><th>출처 모드</th><td>${esc(obj.mod)}</td></tr>
           </table>
         </aside>
+      </div>
+      <div class="article-sec">
+        <h3>호환 · 충돌 규칙 (서버 바이트코드 실측)</h3>
+        ${compatHtml}
       </div>
       <div class="article-sec">
         <h3>획득 경로 상세 (Zenith 서버 실제 설정)</h3>
@@ -1566,9 +1915,14 @@ function runGlobalSearch(raw) {
       hits: DB.armors.filter((a) => match(`${a.ko} ${a.en} ${a.id} ${a.stat_summary} ${a.summary}`.toLowerCase())).slice(0, 6),
     },
     {
+      label: '장신구',
+      kind: 'trinket',
+      hits: DB.trinkets.filter((t) => match(`${t.ko} ${t.en} ${t.id} ${t.slot_label} ${t.stats} ${t.summary} ${t.mod}`.toLowerCase())).slice(0, 6),
+    },
+    {
       label: '인챈트',
       kind: 'enchant',
-      hits: DB.enchants.filter((e) => match(`${e.ko} ${e.en} ${e.id} ${e.desc} ${e.slot}`.toLowerCase())).slice(0, 7),
+      hits: DB.enchants.filter((e) => match(`${e.ko} ${e.en} ${e.id} ${e.desc} ${e.slot || e.target || ''} ${e.compat_group || ''}`.toLowerCase())).slice(0, 7),
     },
     {
       label: '주문서',
@@ -1693,9 +2047,10 @@ async function boot() {
 
   // Load all JSON datasets in parallel
   try {
-    const [weapons, armors, spellbooks, enchants, eyes, builds, bosses, systems, icons] = await Promise.all([
+    const [weapons, armors, trinkets, spellbooks, enchants, eyes, builds, bosses, systems, icons] = await Promise.all([
       fetch('./data/weapons.json').then((r) => r.json()),
       fetch('./data/armors.json').then((r) => r.json()),
+      fetch('./data/trinkets.json').then((r) => r.json()),
       fetch('./data/spellbooks.json').then((r) => r.json()),
       fetch('./data/enchants.json').then((r) => r.json()),
       fetch('./data/eyes.json').then((r) => r.json()),
@@ -1706,6 +2061,7 @@ async function boot() {
     ]);
     DB.weapons = weapons;
     DB.armors = armors;
+    DB.trinkets = trinkets;
     DB.spellbooks = spellbooks;
     DB.enchants = enchants;
     DB.eyes = eyes;
@@ -1716,6 +2072,7 @@ async function boot() {
 
     weapons.forEach((x) => DB.byId.weapon.set(x.id, x));
     armors.forEach((x) => DB.byId.armor.set(x.id, x));
+    trinkets.forEach((x) => DB.byId.trinket.set(x.id, x));
     spellbooks.forEach((x) => DB.byId.spellbook.set(x.id, x));
     enchants.forEach((x) => DB.byId.enchant.set(x.id, x));
     eyes.forEach((x) => DB.byId.eye.set(x.id, x));
@@ -1723,6 +2080,7 @@ async function boot() {
 
     $('cntWeapons').textContent = weapons.length;
     $('cntArmors').textContent = armors.length;
+    if ($('cntTrinkets')) $('cntTrinkets').textContent = trinkets.length;
     $('cntBooks').textContent = spellbooks.length;
     $('cntEnchants').textContent = enchants.length;
     $('cntBosses').textContent = bosses.length;
