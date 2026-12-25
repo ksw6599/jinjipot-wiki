@@ -12,6 +12,7 @@ const DB = {
   builds: [],
   bosses: [],
   systems: null,
+  latecomer: null,
   icons: {},
   byId: { weapon: new Map(), armor: new Map(), trinket: new Map(), spellbook: new Map(), enchant: new Map(), eye: new Map(), boss: new Map() },
 };
@@ -27,6 +28,7 @@ const STATE = {
   bs: { q: '', act: 0, sort: 'act' },
   bookmarks: new Set(JSON.parse(localStorage.getItem('jpw_bookmarks') || '[]')),
   checkedEyes: new Set(JSON.parse(localStorage.getItem('jpw_eyes') || '[]')),
+  checkedLc: new Set(JSON.parse(localStorage.getItem('jpw_latecomer') || '[]')),
   currentArticle: null,
 };
 
@@ -113,6 +115,12 @@ function saveBookmarks() {
 function saveEyes() {
   localStorage.setItem('jpw_eyes', JSON.stringify([...STATE.checkedEyes]));
   $('cntEyes').textContent = `${STATE.checkedEyes.size}/12`;
+}
+
+function saveLatecomer() {
+  localStorage.setItem('jpw_latecomer', JSON.stringify([...STATE.checkedLc]));
+  const total = (DB.latecomer?.phases || []).reduce((s, p) => s + p.steps.length, 0) || 16;
+  if ($('cntLatecomer')) $('cntLatecomer').textContent = `${STATE.checkedLc.size}/${total}`;
 }
 
 function iconHtml(id, fallback = '◆', sizeCls = '') {
@@ -226,7 +234,7 @@ function renderDropsAndTradesTable(drops = [], trades = [], obtainFallback = '')
 /* ==================== Navigation & Routing ==================== */
 function setActiveNav(route) {
   document.querySelectorAll('.side-link').forEach((el) => el.classList.toggle('active', el.dataset.route === route));
-  const mobMap = { spellbooks: 'more', bosses: 'more', builds: 'more', eyes: 'more', systems: 'more', bookmarks: 'more' };
+  const mobMap = { latecomer: 'more', spellbooks: 'more', bosses: 'more', builds: 'more', eyes: 'more', systems: 'more', bookmarks: 'more' };
   const mobRoute = mobMap[route] || route;
   document.querySelectorAll('.bnav-btn').forEach((el) => el.classList.toggle('active', el.dataset.route === mobRoute));
 }
@@ -244,7 +252,7 @@ function navigate(route, pushHash = true) {
 function handleHash() {
   const h = decodeURIComponent((location.hash || '#home').slice(1));
   if (!h || h === 'home') return navigate('home', false);
-  const routes = ['home', 'weapons', 'armors', 'trinkets', 'spellbooks', 'enchants', 'bosses', 'builds', 'eyes', 'systems', 'bookmarks'];
+  const routes = ['home', 'latecomer', 'weapons', 'armors', 'trinkets', 'spellbooks', 'enchants', 'bosses', 'builds', 'eyes', 'systems', 'bookmarks'];
   if (routes.includes(h)) return navigate(h, false);
   const slash = h.indexOf('/');
   if (slash > 0) {
@@ -267,6 +275,7 @@ function renderPage() {
   const el = $('content');
   switch (STATE.route) {
     case 'home': return renderHome(el);
+    case 'latecomer': return renderLatecomer(el);
     case 'weapons': return renderWeapons(el);
     case 'armors': return renderArmors(el);
     case 'trinkets': return renderTrinkets(el);
@@ -294,6 +303,10 @@ function renderHome(el) {
     </div>
 
     <div class="home-grid">
+      <button class="portal-card featured" data-go="latecomer">
+        <div class="portal-top"><span class="portal-title">🚀 후발대 가이드라인</span><span class="portal-cnt">${STATE.checkedLc.size}/16 완료</span></div>
+        <div class="portal-desc">뒤늦게 합류한 파티원 전용! 바즈 NPC 직구·드래곤 동행·네더라이트 4배 증식·Lv.1→60 초고속 체크리스트</div>
+      </button>
       <button class="portal-card" data-go="weapons">
         <div class="portal-top"><span class="portal-title">⚔ 무기 도감</span><span class="portal-cnt">${DB.weapons.length}종</span></div>
         <div class="portal-desc">S+~C 정량 티어 분석, Better Combat 콤보 실효 DPS, 3×3 조합법(${wRec}종) 및 보스 드롭 확률</div>
@@ -1355,6 +1368,162 @@ function renderSystems(el) {
   recalc();
 }
 
+/* ---------- LATECOMER / CATCH-UP GUIDE ---------- */
+function renderLatecomer(el) {
+  const L = DB.latecomer;
+  if (!L) {
+    el.innerHTML = `<div class="notice-box">후발대 가이드 데이터를 불러오는 중입니다.</div>`;
+    return;
+  }
+  const totalSteps = L.phases.reduce((s, p) => s + p.steps.length, 0);
+  const doneCnt = STATE.checkedLc.size;
+  const pct = totalSteps ? Math.min(100, Math.round((doneCnt / totalSteps) * 100)) : 0;
+
+  el.innerHTML = `
+    <div class="wiki-header">
+      <h1 class="wiki-h1">🚀 후발대 가이드라인 (초고속 합류 루트)</h1>
+      <p class="wiki-lead">${esc(L.intro)}</p>
+    </div>
+
+    <div class="eye-progress-bar">
+      <div class="prog-head">
+        <div>
+          <b>후발대 합류 진행도: ${doneCnt} / ${totalSteps}단계 (${pct}%)</b>
+          ${doneCnt >= totalSteps ? '<span class="tag green" style="margin-left:6px">엔드 레이드 전력 합류 완료</span>' : '<span style="color:var(--muted);font-size:0.82rem"> (체크 내역 브라우저 자동 저장)</span>'}
+        </div>
+        <button class="bar-btn" id="resetLcBtn">체크 초기화</button>
+      </div>
+      <div class="prog-track"><div class="prog-fill" style="width:${pct}%"></div></div>
+    </div>
+
+    <div class="notice-box gold">
+      <b>핵심 요약 3줄</b> — ① 접속 직후 <b>금 16개 → 바즈 1티어 풀셋</b>, Lv.10 찍고 <b>다이아 16개 → 2티어 풀셋</b> 직구.
+      ② 선발대와 <b>엔더 드래곤 1회 동행 처치</b>하면 바즈 <b>네더라이트 풀셋·파편·형판 상점</b>이 한 번에 열림.
+      ③ 캔 고대 잔해는 화로 금지 → <b>TechReborn 분쇄기(×2~3) + Alloy Forgery 3티어(×2)</b>로 4배 증식!
+    </div>
+
+    <h2 class="wiki-h2">1. 단계별 합류 체크리스트 (Lv.1 → Lv.60 종결)</h2>
+    ${L.phases
+      .map((ph) => {
+        const phDone = ph.steps.filter((st) => STATE.checkedLc.has(st.id)).length;
+        return `
+          <section class="lc-phase">
+            <div class="lc-phase-head">
+              <div>
+                <div class="tag-row">
+                  <span class="tag gold">${esc(ph.badge)}</span>
+                  <span class="tag ${phDone === ph.steps.length ? 'green' : 'blue'}">${phDone} / ${ph.steps.length} 완료</span>
+                </div>
+                <div class="lc-phase-title">${esc(ph.title)}</div>
+                <div class="lc-phase-goal">목표: ${esc(ph.goal)}</div>
+              </div>
+            </div>
+            <div class="lc-steps">
+              ${ph.steps
+                .map((st) => {
+                  const chk = STATE.checkedLc.has(st.id);
+                  const linksHtml = (st.links || [])
+                    .map((lk) =>
+                      lk.open
+                        ? `<button class="lc-link-btn" data-lcopen="${esc(lk.open)}">${esc(lk.label)} →</button>`
+                        : `<button class="lc-link-btn" data-lcgo="${esc(lk.route)}">${esc(lk.label)} →</button>`
+                    )
+                    .join('');
+                  return `
+                    <div class="lc-step ${chk ? 'done' : ''}">
+                      <input type="checkbox" class="eye-chk" data-lcchk="${esc(st.id)}" ${chk ? 'checked' : ''} aria-label="${esc(st.title)}" />
+                      <div class="lc-step-body">
+                        <div class="lc-step-title">${esc(st.title)}</div>
+                        <div class="lc-step-detail">${esc(st.detail)}</div>
+                        ${linksHtml ? `<div class="lc-links">${linksHtml}</div>` : ''}
+                      </div>
+                    </div>`;
+                })
+                .join('')}
+            </div>
+          </section>`;
+      })
+      .join('')}
+
+    <h2 class="wiki-h2">2. 바즈 왕국(Kingdom of Vaaz) 후발대 필수 NPC 치트시트</h2>
+    <div class="table-wrap">
+      <table class="wiki-table">
+        <thead><tr><th>NPC / 위치 좌표</th><th>해금 조건</th><th>핵심 직구 품목 (서버 실측)</th></tr></thead>
+        <tbody>
+          ${L.vaaz_cheatsheet
+            .map(
+              (v) => `
+            <tr>
+              <td><b>${esc(v.npc)}</b><div class="mono" style="font-size:0.74rem;color:var(--muted)">${esc(v.pos)}</div></td>
+              <td style="white-space:nowrap"><span class="tag ${v.cond === '조건 없음' ? 'green' : v.cond.includes('Lv.10') ? 'blue' : 'gold'}">${esc(v.cond)}</span></td>
+              <td>${esc(v.deal)}</td>
+            </tr>`
+            )
+            .join('')}
+        </tbody>
+      </table>
+    </div>
+
+    <h2 class="wiki-h2">3. 네더라이트 · 경험치 · 재련 초고속 파밍 치트키</h2>
+    <div class="table-wrap">
+      <table class="wiki-table">
+        <thead><tr><th>분야</th><th>서버 최단 루트 (실측 레시피/설정)</th></tr></thead>
+        <tbody>
+          ${L.farm_shortcuts.map((f) => `<tr><td style="white-space:nowrap"><b>${esc(f.topic)}</b></td><td>${esc(f.method)}</td></tr>`).join('')}
+        </tbody>
+      </table>
+    </div>
+
+    <h2 class="wiki-h2">4. 선발대에게 부탁하면 5시간 아끼는 도움 요청 6가지</h2>
+    <div class="spec-panel" style="margin-bottom:20px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+        <span style="font-size:0.84rem;color:var(--muted)">파티 채팅이나 디코에 바로 공유해 합류 준비를 단축하세요.</span>
+        <button class="bar-btn" id="copyAskBtn">요약 복사</button>
+      </div>
+      <ul>${L.ask_veterans.map((x) => `<li style="margin-bottom:6px;line-height:1.6">${esc(x)}</li>`).join('')}</ul>
+    </div>
+
+    <h2 class="wiki-h2">5. 후발대가 100% 겪는 함정 · 절대 금지 실수 TOP 7</h2>
+    <div class="pitfall-grid">
+      ${L.pitfalls
+        .map(
+          (p) => `
+        <div class="pitfall-card">
+          <div class="pitfall-title">⚠ ${esc(p.title)}</div>
+          <div class="pitfall-desc">${esc(p.desc)}</div>
+        </div>`
+        )
+        .join('')}
+    </div>
+  `;
+
+  $('resetLcBtn').onclick = () => {
+    STATE.checkedLc.clear();
+    saveLatecomer();
+    renderLatecomer(el);
+    showToast('후발대 체크리스트가 초기화되었습니다.');
+  };
+  $('copyAskBtn').onclick = () => {
+    const txt = '[진지팟 후발대 합류 요청]\n' + L.ask_veterans.map((x, i) => `${i + 1}. ${x}`).join('\n');
+    copyText(txt, '선발대 도움 요청 리스트가 복사되었습니다.');
+  };
+  el.querySelectorAll('[data-lcchk]').forEach((cb) => {
+    cb.onchange = () => {
+      if (cb.checked) STATE.checkedLc.add(cb.dataset.lcchk);
+      else STATE.checkedLc.delete(cb.dataset.lcchk);
+      saveLatecomer();
+      renderLatecomer(el);
+    };
+  });
+  el.querySelectorAll('[data-lcopen]').forEach((b) => {
+    b.onclick = () => {
+      const [k, id] = b.dataset.lcopen.split('|');
+      openArticle(k, id);
+    };
+  });
+  el.querySelectorAll('[data-lcgo]').forEach((b) => (b.onclick = () => navigate(b.dataset.lcgo)));
+}
+
 /* ---------- BOOKMARKS ---------- */
 function renderBookmarks(el) {
   const items = [...STATE.bookmarks]
@@ -2047,7 +2216,7 @@ async function boot() {
 
   // Load all JSON datasets in parallel
   try {
-    const [weapons, armors, trinkets, spellbooks, enchants, eyes, builds, bosses, systems, icons] = await Promise.all([
+    const [weapons, armors, trinkets, spellbooks, enchants, eyes, builds, bosses, systems, latecomer, icons] = await Promise.all([
       fetch('./data/weapons.json').then((r) => r.json()),
       fetch('./data/armors.json').then((r) => r.json()),
       fetch('./data/trinkets.json').then((r) => r.json()),
@@ -2057,6 +2226,7 @@ async function boot() {
       fetch('./data/builds.json').then((r) => r.json()),
       fetch('./data/bosses.json').then((r) => r.json()),
       fetch('./data/systems.json').then((r) => r.json()),
+      fetch('./data/latecomer.json').then((r) => r.json()),
       fetch('./data/icons.json').then((r) => r.json()),
     ]);
     DB.weapons = weapons;
@@ -2068,6 +2238,7 @@ async function boot() {
     DB.builds = builds;
     DB.bosses = bosses;
     DB.systems = systems;
+    DB.latecomer = latecomer;
     DB.icons = icons;
 
     weapons.forEach((x) => DB.byId.weapon.set(x.id, x));
@@ -2087,6 +2258,7 @@ async function boot() {
     $('cntBuilds').textContent = builds.length;
     saveBookmarks();
     saveEyes();
+    saveLatecomer();
 
     handleHash();
 
